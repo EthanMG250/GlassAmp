@@ -1,0 +1,56 @@
+# Maintainer: EthanMG250
+# Release package: builds GlassAmp from the tagged GitHub source tarball.
+#   makepkg -si
+# (Set _owner to the GitHub account that hosts the repository.)
+_owner=EthanMG250
+_repo=GlassAmp
+pkgname=glassamp
+pkgver=1.0
+pkgrel=1
+pkgdesc='Liquid glass music player: equalizer, MIDI piano roll, Spotify, Cider (Apple Music), Discord presence, .gat themes'
+arch=('x86_64' 'aarch64')
+url="https://github.com/${_owner}/${_repo}"
+license=('MIT')
+depends=('alsa-lib' 'gcc-libs' 'glibc' 'libxkbcommon' 'wayland' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'libxcb' 'vulkan-icd-loader' 'xdg-desktop-portal')
+makedepends=('cargo' 'pkgconf')
+optdepends=(
+  'fluidsynth: MIDI playback (needs a running synth + a General MIDI soundfont)'
+  'soundfont-fluid: General MIDI soundfont for FluidSynth'
+  'timidity++: alternative MIDI synth'
+  'xdg-desktop-portal-gtk: file dialogs on GTK desktops'
+  'xdg-desktop-portal-kde: file dialogs on KDE'
+  'vulkan-radeon: Vulkan driver (AMD)'
+  'vulkan-intel: Vulkan driver (Intel)'
+  'nvidia-utils: Vulkan driver (NVIDIA)'
+  'discord: Discord Rich Presence'
+  'spotify: Spotify mode (Premium + an open device)'
+  'cider: Apple Music mode (Cider 4.1+ with its RPC server on)'
+)
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+  cd "${_repo}-${pkgver}"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "${_repo}-${pkgver}"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --release
+}
+
+package() {
+  cd "${_repo}-${pkgver}"
+  install -Dm755 target/release/glassamp "${pkgdir}/usr/bin/glassamp"
+  install -Dm644 packaging/linux/glassamp.desktop "${pkgdir}/usr/share/applications/glassamp.desktop"
+  for s in 16 24 32 48 64 128 256 512; do
+    install -Dm644 "packaging/linux/hicolor/${s}x${s}/apps/glassamp.png" \
+      "${pkgdir}/usr/share/icons/hicolor/${s}x${s}/apps/glassamp.png"
+  done
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+  install -Dm644 CHANGELOG.md "${pkgdir}/usr/share/doc/${pkgname}/CHANGELOG.md"
+}

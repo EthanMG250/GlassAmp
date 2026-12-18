@@ -1,0 +1,43 @@
+# Maintainer: EthanMG250
+# Builds a pacman package from THIS working tree (no download, no GitHub needed):
+#     cd packaging/arch/local && makepkg -si
+pkgname=glassamp-local
+pkgver=1.0
+pkgrel=1
+pkgdesc='Liquid glass music player (built from the local source tree)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/EthanMG250/GlassAmp'
+license=('MIT')
+depends=('alsa-lib' 'gcc-libs' 'glibc' 'libxkbcommon' 'wayland' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'libxcb' 'vulkan-icd-loader' 'xdg-desktop-portal')
+makedepends=('cargo' 'pkgconf')
+optdepends=(
+  'fluidsynth: MIDI playback'
+  'soundfont-fluid: General MIDI soundfont'
+  'discord: Discord Rich Presence'
+  'spotify: Spotify mode'
+  'cider: Apple Music mode (Cider 4.1+)'
+)
+provides=('glassamp')
+conflicts=('glassamp' 'glassamp-git')
+source=()
+sha256sums=()
+
+_root() { echo "${startdir}/../../.."; }
+
+build() {
+  cd "$(_root)"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo build --release --target-dir "${srcdir}/target"
+}
+
+package() {
+  cd "$(_root)"
+  install -Dm755 "${srcdir}/target/release/glassamp" "${pkgdir}/usr/bin/glassamp"
+  install -Dm644 packaging/linux/glassamp.desktop "${pkgdir}/usr/share/applications/glassamp.desktop"
+  for s in 16 24 32 48 64 128 256 512; do
+    install -Dm644 "packaging/linux/hicolor/${s}x${s}/apps/glassamp.png" \
+      "${pkgdir}/usr/share/icons/hicolor/${s}x${s}/apps/glassamp.png"
+  done
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/glassamp/LICENSE"
+  install -Dm644 README.md "${pkgdir}/usr/share/doc/glassamp/README.md"
+}

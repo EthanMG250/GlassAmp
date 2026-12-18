@@ -1,0 +1,49 @@
+# Maintainer: EthanMG250
+# Rolling package from the latest git commit:  makepkg -si
+_owner=EthanMG250
+_repo=GlassAmp
+pkgname=glassamp-git
+pkgver=1.0.r0.g0000000
+pkgrel=1
+pkgdesc='Liquid glass music player (git version)'
+arch=('x86_64' 'aarch64')
+url="https://github.com/${_owner}/${_repo}"
+license=('MIT')
+depends=('alsa-lib' 'gcc-libs' 'glibc' 'libxkbcommon' 'wayland' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'libxcb' 'vulkan-icd-loader' 'xdg-desktop-portal')
+makedepends=('cargo' 'git' 'pkgconf')
+optdepends=('fluidsynth: MIDI playback' 'soundfont-fluid: General MIDI soundfont' 'discord: Discord Rich Presence' 'cider: Apple Music mode' 'spotify: Spotify mode')
+provides=('glassamp')
+conflicts=('glassamp')
+source=("git+${url}.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "${_repo}"
+  git describe --long --tags 2>/dev/null | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g' \
+    || printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+prepare() {
+  cd "${_repo}"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "${_repo}"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --release
+}
+
+package() {
+  cd "${_repo}"
+  install -Dm755 target/release/glassamp "${pkgdir}/usr/bin/glassamp"
+  install -Dm644 packaging/linux/glassamp.desktop "${pkgdir}/usr/share/applications/glassamp.desktop"
+  for s in 16 24 32 48 64 128 256 512; do
+    install -Dm644 "packaging/linux/hicolor/${s}x${s}/apps/glassamp.png" \
+      "${pkgdir}/usr/share/icons/hicolor/${s}x${s}/apps/glassamp.png"
+  done
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/glassamp/LICENSE"
+  install -Dm644 README.md "${pkgdir}/usr/share/doc/glassamp/README.md"
+}

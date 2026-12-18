@@ -1,0 +1,85 @@
+[package]
+name = "glassamp"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.92"
+description = "GlassAmp / Amp: AIMP-style music player with real liquid glass, equalizer, MIDI piano roll, Spotify mode, Discord presence and .gat themes"
+license = "MIT"
+readme = "README.md"
+keywords = ["music-player", "egui", "liquid-glass", "equalizer", "midi"]
+categories = ["multimedia::audio", "gui"]
+build = "build.rs"
+
+[lib]
+name = "glassamp"
+path = "src/lib.rs"
+# Android builds need a cdylib: add "cdylib" here (see README, Android section). Desktop only needs the rlib.
+crate-type = ["rlib"]
+
+[[bin]]
+name = "glassamp"
+path = "src/main.rs"
+
+[dependencies]
+# --- UI: egui 0.35 on wgpu + the liquid glass library
+eframe = { version = "0.35", default-features = false, features = ["accesskit", "default_fonts", "wgpu", "wayland", "x11"] }
+egui = "0.35"
+egui_glass = "=0.1.5"
+# --- audio: own decoder on Symphonia (+ pure-Rust Opus), played through rodio's output only
+rodio = { version = "0.19", default-features = false }
+symphonia = { version = "0.5", features = ["all"] }
+opus-decoder = "0.1"
+lofty = "0.21"
+midly = "0.5"
+# --- services
+rspotify = { version = "0.13", default-features = false, features = ["client-ureq", "ureq-rustls-tls"] }
+ureq = { version = "2", features = ["json"] }
+chrono = "0.4"
+tiny_http = "0.12"
+# --- misc
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dirs = "5"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif"] }
+walkdir = "2"
+rand = "0.8"
+base64 = "0.22"
+ab_glyph = "0.2"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+midir = "0.10"
+rfd = "0.15"
+open = "5"
+sysinfo = "0.32"
+
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { version = "0.35", default-features = false, features = ["android-native-activity"] }
+winit = { version = "0.30", features = ["android-native-activity"] }
+android_logger = "0.14"
+log = "0.4"
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+# Do not set panic = "abort": the engine relies on catch_unwind to survive bad files.
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
+
+# ---- Android (experimental): `cargo apk build --release --lib`
+[package.metadata.android]
+package = "com.glassamp.player"
+apk_name = "GlassAmp"
+build_targets = ["aarch64-linux-android"]
+[package.metadata.android.sdk]
+min_sdk_version = 26
+target_sdk_version = 33
+[[package.metadata.android.uses_permission]]
+name = "android.permission.READ_MEDIA_AUDIO"
+[[package.metadata.android.uses_permission]]
+name = "android.permission.READ_EXTERNAL_STORAGE"
+[package.metadata.android.application]
+label = "GlassAmp"
+[package.metadata.android.application.activity]
+config_changes = "orientation|keyboardHidden|screenSize"
