@@ -126,6 +126,8 @@ No font glyphs, so nothing ever turns into a box. All 33 icons live in [`assets/
 
 Shows **Listening to \<song\>** with artist, album, a progress bar, the cover art and the GlassAmp logo as the small icon. With nothing playing it shows the app name; in **Spotify mode it's cleared** (Spotify has its own).
 
+  <img alt="Discord Rich Presence Demonstration" src="assets/branding/discordrpcdemo.png" width="100%">
+
 If the release you're using has a built-in Discord application, it just works. Otherwise (or to use your own):
 
 1. <https://discord.com/developers/applications> → **New Application** → name it *GlassAmp*.
