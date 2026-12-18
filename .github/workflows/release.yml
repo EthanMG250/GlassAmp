@@ -33,6 +33,7 @@ jobs:
         with:
           name: glassamp-windows
           path: dist/*
+
   arch:
     needs: windows
     runs-on: ubuntu-latest
@@ -41,18 +42,29 @@ jobs:
       - name: Install dependencies
         run: |
           pacman -Syu --noconfirm
-          pacman -S --noconfirm --needed git rust alsa-lib libxkbcommon wayland libx11 libxcursor libxi libxrandr libxcb vulkan-icd-loader pkgconf
+          pacman -S --noconfirm --needed \
+            git rust alsa-lib libxkbcommon wayland \
+            libx11 libxcursor libxi libxrandr libxcb \
+            vulkan-icd-loader pkgconf
+
       - uses: actions/checkout@v4
+
       - name: Build the pacman package
         run: |
           useradd -m builder
           chown -R builder:builder "$GITHUB_WORKSPACE"
-          su builder -c "cd '$GITHUB_WORKSPACE/packaging/arch/local' && makepkg -f --noconfirm --nodeps"
+
+          su builder -c "
+            cd '$GITHUB_WORKSPACE/packaging/arch/local'
+            makepkg -f --noconfirm --nodeps
+          "
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: glassamp-arch
           path: packaging/arch/local/*.pkg.tar.zst
+
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
