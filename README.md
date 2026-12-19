@@ -49,7 +49,7 @@
 
 Grab the latest build from the **[Releases page](../../releases)**: unzip and run `GlassAmp.exe`. No installer, no admin rights, nothing written outside `%APPDATA%\GlassAmp`.
 
-> **Heads-up:** the executable isn't code-signed, so Windows SmartScreen may show *"Windows protected your PC"* the first time. Click **More info → Run anyway**. Every release includes `SHA256SUMS.txt` so you can verify the download.
+> **Heads-up:** the executable isn't code-signed, so Windows SmartScreen may show *"Windows protected your PC"* the first time. Click **More info → Run anyway**.
 
 **Requirements:** Windows 10 or 11 (64-bit) and a GPU/driver with Direct3D 12 or Vulkan.
 
