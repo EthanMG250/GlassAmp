@@ -6,7 +6,7 @@ use std::{
 use walkdir::WalkDir;
 
 pub const AUDIO_EXT: &[&str] = &[
-    "mp3", "flac", "ogg", "oga", "opus", "wav", "m4a", "aac", "mp4", "aiff", "aif", "mid", "midi", "kar",
+    "mp3", "flac", "ogg", "oga", "opus", "wav", "m4a", "aac", "mp4", "aiff", "aif", "ancl", "mid", "midi", "kar",
 ];
 
 pub fn ext(p: &Path) -> String {

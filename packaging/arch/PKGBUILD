@@ -12,9 +12,10 @@ arch=('x86_64' 'aarch64')
 url="https://github.com/${_owner}/${_repo}"
 license=('MIT')
 options=('!lto' '!debug')
-depends=('alsa-lib' 'gcc-libs' 'glibc' 'libxkbcommon' 'wayland' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'libxcb' 'vulkan-icd-loader' 'xdg-desktop-portal')
+depends=('alsa-lib' 'gcc-libs' 'glibc' 'libxkbcommon' 'libxkbcommon-x11' 'wayland' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'libxcb' 'vulkan-icd-loader' 'xdg-desktop-portal')
 makedepends=('cargo' 'pkgconf')
 optdepends=(
+  'libancle: ANCLE (.ancl) playback, loaded at run time (build it from the VMF1/ANCLE sources)'
   'fluidsynth: MIDI playback (needs a running synth + a General MIDI soundfont)'
   'soundfont-fluid: General MIDI soundfont for FluidSynth'
   'timidity++: alternative MIDI synth'
@@ -47,6 +48,7 @@ package() {
   cd "${_repo}-${pkgver}"
   install -Dm755 target/release/glassamp "${pkgdir}/usr/bin/glassamp"
   install -Dm644 packaging/linux/glassamp.desktop "${pkgdir}/usr/share/applications/glassamp.desktop"
+  install -Dm644 packaging/linux/glassamp-ancle.xml "${pkgdir}/usr/share/mime/packages/glassamp-ancle.xml"
   for s in 16 24 32 48 64 128 256 512; do
     install -Dm644 "packaging/linux/hicolor/${s}x${s}/apps/glassamp.png" \
       "${pkgdir}/usr/share/icons/hicolor/${s}x${s}/apps/glassamp.png"

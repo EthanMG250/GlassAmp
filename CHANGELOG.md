@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- **ANCLE (`.ancl`) playback** with seeking, through libancle loaded at run time (GlassAmp still builds and runs without it). Settings → Library shows whether libancle was found.
+- `audio/x-ancle` MIME type and desktop entry association, so file managers open `.ancl` files with GlassAmp.
+
+### Fixed
+- Linux: the app crashed at start on X11 when `libxkbcommon-x11` wasn't installed; the pacman packages now depend on it.
+
 ## [1.1.0] — v1.1 release — 2026-12
 
 ### Added: Visualizers 🌈 (the headline feature)

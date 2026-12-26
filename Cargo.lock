@@ -1709,6 +1709,7 @@ dependencies = [
  "egui",
  "egui_glass",
  "image",
+ "libloading",
  "lofty",
  "log",
  "midir",

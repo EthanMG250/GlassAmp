@@ -51,6 +51,7 @@ midir = "0.10"
 rfd = "0.15"
 open = "5"
 sysinfo = "0.32"
+libloading = "0.8" # loads libancle at run time for .ancl playback
 
 [target.'cfg(target_os = "android")'.dependencies]
 eframe = { version = "0.35", default-features = false, features = ["android-native-activity"] }

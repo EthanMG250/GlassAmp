@@ -1,3 +1,5 @@
+#[cfg(not(target_os = "android"))]
+mod ancle;
 mod app;
 mod cider;
 mod discord;

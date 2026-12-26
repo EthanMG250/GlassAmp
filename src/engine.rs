@@ -33,10 +33,13 @@ const NONE: u64 = u64::MAX;
 enum Dec {
     Sym(Box<dyn Decoder>),
     Opus { dec: OpusDecoder, ch: usize },
+    /// ANCLE `.ancl`: container read in Rust, packets decoded by libancle (see ancle.rs).
+    #[cfg(not(target_os = "android"))]
+    Ancl(crate::ancle::AnclDecoder),
 }
 
 struct Core {
-    format: Box<dyn FormatReader>,
+    format: Option<Box<dyn FormatReader>>, // None for formats Symphonia doesn't demux (.ancl)
     dec: Dec,
     track_id: u32,
     time_base: Option<TimeBase>,
@@ -56,7 +59,35 @@ fn new_opus(ch: usize) -> Result<OpusDecoder, String> {
 }
 
 impl Core {
+    #[cfg(not(target_os = "android"))]
+    fn open_ancl(path: &Path) -> Result<Core, String> {
+        let d = crate::ancle::AnclDecoder::open(path)?;
+        let (rate, channels) = (d.rate, d.channels);
+        let mut core = Core {
+            format: None,
+            dec: Dec::Ancl(d),
+            track_id: 0,
+            time_base: None,
+            rate,
+            channels,
+            sbuf: None,
+            buf: vec![],
+            idx: 0,
+            skip_frames: 0,
+            base_ms: 0,
+            delivered: 0,
+        };
+        if !core.refill() {
+            return Err("The file contains no decodable audio".into());
+        }
+        Ok(core)
+    }
+
     fn open(path: &Path) -> Result<Core, String> {
+        #[cfg(not(target_os = "android"))]
+        if crate::model::ext(path) == "ancl" {
+            return Self::open_ancl(path);
+        }
         let file = File::open(path).map_err(|e| e.to_string())?;
         // `File` is a seekable MediaSource that knows its byte length => FLAC/Ogg/M4A seeking works.
         let mss = MediaSourceStream::new(Box::new(file), Default::default());
@@ -90,7 +121,7 @@ impl Core {
             (Dec::Sym(d), params.sample_rate.unwrap_or(44_100), params.channels.map_or(2, |c| c.count() as u16), 0)
         };
         let mut core = Core {
-            format,
+            format: Some(format),
             dec,
             track_id,
             time_base: params.time_base,
@@ -113,13 +144,18 @@ impl Core {
     fn refill(&mut self) -> bool {
         self.buf.clear();
         self.idx = 0;
+        #[cfg(not(target_os = "android"))]
+        if let Dec::Ancl(d) = &mut self.dec {
+            return guard(|| d.decode_into(&mut self.buf)).unwrap_or(false);
+        }
+        let Some(format) = self.format.as_mut() else { return false };
         let mut guard_count = 0;
         loop {
             guard_count += 1;
             if guard_count > 4000 {
                 return false;
             }
-            let pkt = match guard(|| self.format.next_packet()) {
+            let pkt = match guard(|| format.next_packet()) {
                 Some(Ok(p)) => p,
                 _ => return false,
             };
@@ -155,6 +191,8 @@ impl Core {
                         None => return false,
                     }
                 }
+                #[cfg(not(target_os = "android"))]
+                Dec::Ancl(_) => unreachable!(),
             };
             if !ok || self.buf.is_empty() {
                 continue;
@@ -173,8 +211,19 @@ impl Core {
     }
 
     fn seek(&mut self, secs: f64) {
+        #[cfg(not(target_os = "android"))]
+        if let Dec::Ancl(d) = &mut self.dec {
+            let _ = guard(|| d.seek(secs));
+            self.skip_frames = 0;
+            self.buf.clear();
+            self.idx = 0;
+            self.base_ms = (secs.max(0.0) * 1000.0) as u64;
+            self.delivered = 0;
+            return;
+        }
+        let Some(format) = self.format.as_mut() else { return };
         let time = Time::from(secs.max(0.0));
-        let r = guard(|| self.format.seek(SeekMode::Accurate, SeekTo::Time { time, track_id: Some(self.track_id) }));
+        let r = guard(|| format.seek(SeekMode::Accurate, SeekTo::Time { time, track_id: Some(self.track_id) }));
         let Some(Ok(seeked)) = r else { return };
         match &mut self.dec {
             Dec::Sym(d) => d.reset(),
@@ -183,6 +232,8 @@ impl Core {
                     *dec = n;
                 }
             }
+            #[cfg(not(target_os = "android"))]
+            Dec::Ancl(_) => {}
         }
         // the demuxer lands on the packet *before* the target: drop the lead-in
         self.skip_frames = 0;
