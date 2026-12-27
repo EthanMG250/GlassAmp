@@ -3,6 +3,23 @@
 All notable changes to this project are documented here. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.0] — v1.1 release — 2026-12
+
+### Added: Visualizers 🌈 (the headline feature)
+- Six visualizer styles: **Bars, Mirror, Glass bars, Wave, Radial, Glass orb**; four colour schemes (Accent, Rainbow, Sunset, Ocean).
+- Real-time FFT spectrum and waveform of local audio (tapped after the equalizer); for MIDI the bars and wave are drawn from the notes that sound (drums as broadband hits).
+- **Off by default. Where to enable: `Settings → Visualizers → Enable visualizers`.** There you also choose the style, colours, number of bars, sensitivity, smoothness, peak caps, and where it shows: the *Now playing* page, behind the *player bar*, and in *mini mode*. A live preview is shown in Settings.
+- Zero cost while disabled: the audio tap and the analyzer only run when a visualizer is on screen.
+- Not available for Spotify / Cider (their audio plays outside GlassAmp).
+
+### Added
+- **Mini mode**: a small always-on-top glass strip with cover art, title, artist, transport controls and seek bar (and an optional visualizer). Toggle with the new button in the title bar or **Ctrl+M**; double-click the strip to expand again. The "keep on top" pin is in the strip.
+- **Bigger, better MIDI piano roll**: it now fills the Now playing page, with a taller keyboard (octave labels, key-press glow), glassy velocity-shaded notes with hit sparks, a scrolling time grid, a drum indicator, drums no longer stretch the keyboard range, and an adjustable *Fall time*.
+
+### Fixed
+- **Arch Linux release job**: the GitHub Actions job could fail with "Permission denied" inside the Arch container (pacman 7 download sandbox + building in the mounted workspace). It now disables the sandbox, builds in a private copy as a normal user, and a separate publish job attaches both the Windows and Arch files. Windows is published even if Arch fails.
+- Arch packages no longer try to split a debug package or add LTO flags.
+
 ## [1.0.0] — v1.0 release — 2026-12
 
 First public release.

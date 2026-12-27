@@ -3,12 +3,13 @@
 _owner=EthanMG250
 _repo=GlassAmp
 pkgname=glassamp-git
-pkgver=1.0.r0.g0000000
+pkgver=1.1.r0.g0000000
 pkgrel=1
 pkgdesc='Liquid glass music player (git version)'
 arch=('x86_64' 'aarch64')
 url="https://github.com/${_owner}/${_repo}"
 license=('MIT')
+options=('!lto' '!debug')
 depends=('alsa-lib' 'gcc-libs' 'glibc' 'libxkbcommon' 'wayland' 'libx11' 'libxcursor' 'libxi' 'libxrandr' 'libxcb' 'vulkan-icd-loader' 'xdg-desktop-portal')
 makedepends=('cargo' 'git' 'pkgconf')
 optdepends=('fluidsynth: MIDI playback' 'soundfont-fluid: General MIDI soundfont' 'discord: Discord Rich Presence' 'cider: Apple Music mode' 'spotify: Spotify mode')

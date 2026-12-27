@@ -16,7 +16,7 @@ pub fn fmt_time(s: f64) -> String {
 }
 
 /// A sub-region with its own layout that doesn't move the parent's cursor.
-fn region<R>(ui: &mut Ui, rect: Rect, layout: Layout, add: impl FnOnce(&mut Ui) -> R) -> R {
+pub(crate) fn region<R>(ui: &mut Ui, rect: Rect, layout: Layout, add: impl FnOnce(&mut Ui) -> R) -> R {
     ui.scope_builder(UiBuilder::new().max_rect(rect).layout(layout), add).inner
 }
 
@@ -64,6 +64,9 @@ impl App {
                 if tb.show_title {
                     let text = if tb.custom_title.trim().is_empty() { brand.clone() } else { tb.custom_title.clone() };
                     ui.label(RichText::new(text).font(theme::title_font(17.0)).strong().color(col(tb.text)));
+                }
+                if w::icon_button(ui, &self.icons, &s, Ic::Mini, 28.0, None, col(tb.btn_color)).on_hover_text("Mini mode (Ctrl+M)").clicked() {
+                    acts.push(Act::ToggleMini);
                 }
                 // Local | Spotify | Cider switch: each remote source appears while it is open / connected
                 let spotify_up = self.sp.client.is_some() || self.sp.running;
@@ -206,6 +209,9 @@ impl App {
                     ui.set_min_size(ui.available_size());
                     let full = ui.available_rect_before_wrap();
                     let h = full.height();
+                    if self.cfg.viz_enabled && self.cfg.viz_player_bar && self.mode == Mode::Local && self.current.is_some() {
+                        self.draw_viz(ui, full, self.cfg.viz_style, 0.26);
+                    }
                     let (fl, fc) = if self.compact { (0.38, 0.62) } else { (0.29, 0.43) };
                     let wl = full.width() * fl;
                     let wc = full.width() * fc;
@@ -546,11 +552,13 @@ impl App {
             };
             let track = if self.mode == Mode::Local { self.current.and_then(|id| self.lib.get(id)).cloned() } else { None };
             let is_midi = self.mode == Mode::Local && self.score.is_some();
+            let viz_here = self.cfg.viz_enabled && self.cfg.viz_now && self.mode == Mode::Local && !is_midi;
+            let compact = is_midi || viz_here;
             ui.horizontal(|ui| {
-                let size = if is_midi { 110.0 } else { (ui.available_height() - 24.0).clamp(140.0, 340.0) };
-                self.draw_cover(ui, size, 26.0);
+                let size = if is_midi { 84.0 } else if viz_here { 118.0 } else { (ui.available_height() - 24.0).clamp(140.0, 340.0) };
+                self.draw_cover(ui, size, 24.0);
                 ui.vertical(|ui| {
-                    ui.label(RichText::new(&d.title).size(if is_midi { 28.0 } else { 36.0 }).strong().color(s.on_surface));
+                    ui.label(RichText::new(&d.title).size(if compact { 28.0 } else { 36.0 }).strong().color(s.on_surface));
                     let rows: Vec<(&str, String)> = match &track {
                         Some(t) => {
                             let mut v = vec![];
@@ -569,37 +577,73 @@ impl App {
                             if let Some(a) = t.track_no {
                                 v.push(("Track", a.to_string()))
                             }
-                            v.push(("File", t.path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default()));
+                            if !compact {
+                                v.push(("File", t.path.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default()));
+                            }
                             v
                         }
                         None => d.sub.clone().map(|x| vec![("Playing", x)]).unwrap_or_default(),
                     };
-                    for (k, v) in rows {
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(k).color(s.on_surface_var).size(13.0));
-                            ui.label(RichText::new(v).size(15.0).color(s.on_surface));
-                        });
+                    if compact {
+                        let line = rows.iter().map(|(_, v)| v.clone()).collect::<Vec<_>>().join("  ·  ");
+                        if !line.is_empty() {
+                            ui.label(RichText::new(line).size(14.0).color(s.on_surface_var));
+                        }
+                    } else {
+                        for (k, v) in rows {
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(k).color(s.on_surface_var).size(13.0));
+                                ui.label(RichText::new(v).size(15.0).color(s.on_surface));
+                            });
+                        }
                     }
                 });
             });
             if is_midi {
-                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Fall time").size(13.0).color(s.on_surface_var));
+                    let r = ui.add(egui::Slider::new(&mut self.cfg.midi_window, 1.5..=10.0).show_value(false));
+                    if r.drag_stopped() || (r.changed() && !r.dragged()) {
+                        self.cfg.save();
+                    }
+                });
                 let size = ui.available_size();
                 self.piano_roll(ui, size);
+            } else if viz_here {
+                ui.horizontal_wrapped(|ui| {
+                    for (i, name) in crate::ui_viz::STYLES.iter().enumerate() {
+                        if w::pill_button(ui, &self.icons, &s, None, name, self.cfg.viz_style as usize == i).clicked() {
+                            self.cfg.viz_style = i as u8;
+                            self.cfg.save();
+                        }
+                    }
+                });
+                let size = ui.available_size();
+                let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+                ui.painter().rect_filled(rect, cr(24.0), Color32::from_black_alpha(70));
+                self.draw_viz(ui, rect.shrink(14.0), self.cfg.viz_style, 1.0);
+            } else if self.cfg.viz_enabled && self.mode != Mode::Local {
+                ui.add_space(8.0);
+                ui.label(RichText::new("Visualizers need a local audio file: Spotify and Cider audio can't be tapped.").size(13.0).color(s.on_surface_var));
             }
         });
     }
 
-    /// Falling-notes view: every note of the MIDI file, lined up with an on-screen keyboard.
+    /// Falling-notes view: big keyboard, glassy notes, hit glow, velocity shading, drum indicator.
     fn piano_roll(&self, ui: &mut Ui, size: egui::Vec2) {
         let s = self.scheme;
         let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
         let p = ui.painter_at(rect);
-        p.rect_filled(rect, cr(22.0), Color32::from_black_alpha(90));
+        p.rect_filled(rect, cr(26.0), Color32::from_black_alpha(125));
+        p.rect_filled(
+            Rect::from_min_max(rect.min, pos2(rect.right(), rect.top() + rect.height() * 0.45)),
+            CornerRadius { nw: 26, ne: 26, sw: 0, se: 0 },
+            Color32::from_white_alpha(5),
+        );
         let Some(score) = self.score.clone() else { return };
         let pos = self.position();
         let (lo, hi) = (score.lo, score.hi);
-        let kb_h = (rect.height() * 0.17).clamp(44.0, 90.0);
+        let kb_h = (rect.height() * 0.24).clamp(72.0, 190.0);
         let kb_top = rect.bottom() - kb_h;
         let whites = (lo..=hi).filter(|p| !is_black(*p)).count().max(1) as f32;
         let kw = rect.width() / whites;
@@ -618,19 +662,42 @@ impl App {
                 (wx[pi as usize], kw)
             }
         };
+        let window = self.cfg.midi_window.clamp(1.5, 10.0) as f64;
+        let pps = (kb_top - rect.top()) as f64 / window;
+        // lanes: black-key columns, octave lines
         for pi in lo..=hi {
+            let (x, wd) = key_x(pi);
             if is_black(pi) {
-                let (x, wd) = key_x(pi);
-                p.rect_filled(Rect::from_min_max(pos2(x, rect.top()), pos2(x + wd, kb_top)), CornerRadius::ZERO, Color32::from_white_alpha(6));
+                p.rect_filled(Rect::from_min_max(pos2(x, rect.top()), pos2(x + wd, kb_top)), CornerRadius::ZERO, Color32::from_white_alpha(5));
+            }
+            if pi % 12 == 0 {
+                p.line_segment([pos2(x, rect.top()), pos2(x, kb_top)], Stroke::new(1.0_f32, Color32::from_white_alpha(30)));
             }
         }
-        let window = 4.0f64;
-        let pps = (kb_top - rect.top()) as f64 / window;
-        let mut active = [None::<u8>; 128];
+        // scrolling time grid (every half second) gives the sense of motion
+        let step = 0.5f64;
+        let mut t = (pos / step).floor() * step;
+        while t <= pos + window + step {
+            let y = kb_top - ((t - pos) * pps) as f32;
+            if y > rect.top() && y < kb_top {
+                let major = ((t / step).round() as i64) % 2 == 0;
+                p.line_segment([pos2(rect.left() + 10.0, y), pos2(rect.right() - 10.0, y)], Stroke::new(1.0_f32, Color32::from_white_alpha(if major { 20 } else { 8 })));
+            }
+            t += step;
+        }
+        let mut active = [None::<(u8, u8)>; 128];
+        let mut drum = 0.0f32;
         let first = score.notes.partition_point(|n| n.start < pos - 40.0);
         for n in &score.notes[first..] {
             if n.start > pos + window {
                 break;
+            }
+            if n.ch == 9 {
+                let age = pos - n.start;
+                if (0.0..0.14).contains(&age) {
+                    drum = drum.max((1.0 - (age / 0.14) as f32) * (0.4 + 0.6 * n.vel as f32 / 127.0));
+                }
+                continue;
             }
             if n.end < pos || n.pitch < lo || n.pitch > hi {
                 continue;
@@ -640,32 +707,74 @@ impl App {
             let y_top = (kb_top - ((n.end - pos) * pps) as f32).max(rect.top());
             let on = n.start <= pos;
             if on {
-                active[n.pitch as usize] = Some(n.ch);
+                active[n.pitch as usize] = Some((n.ch, n.vel));
             }
-            let c = hsl(n.ch as f32 * 47.0 + 190.0, 0.75, if on { 0.72 } else { 0.58 });
-            let r = Rect::from_min_max(pos2(x + 1.0, y_top), pos2(x + wd - 1.0, (y_bot - 1.0).max(y_top + 1.0)));
+            let vb = 0.5 + 0.5 * (n.vel as f32 / 127.0);
+            let c = hsl(n.ch as f32 * 47.0 + 190.0, 0.78, if on { 0.50 + 0.22 * vb } else { 0.36 + 0.22 * vb });
+            let r = Rect::from_min_max(pos2(x + 1.0, y_top), pos2(x + wd - 1.0, (y_bot - 1.0).max(y_top + 2.0)));
+            let rad = cr((wd * 0.35).min(7.0));
             if on {
-                p.rect_filled(r.expand(3.0), cr(6.0), Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 60));
+                p.rect_filled(r.expand(4.0), cr(10.0), Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 46));
             }
-            p.rect_filled(r, cr(5.0), c);
-            p.rect_stroke(r, cr(5.0), Stroke::new(1.0_f32, Color32::from_white_alpha(if on { 160 } else { 60 })), StrokeKind::Inside);
+            p.rect_filled(r, rad, c);
+            let hx = r.left() + wd * 0.14;
+            p.rect_filled(
+                Rect::from_min_max(pos2(hx, r.top() + 2.0), pos2(hx + (wd * 0.22).max(2.0), (r.bottom() - 2.0).max(r.top() + 3.0))),
+                cr(3.0),
+                Color32::from_white_alpha(if on { 70 } else { 40 }),
+            );
+            p.rect_stroke(r, rad, Stroke::new(1.0_f32, Color32::from_white_alpha(if on { 170 } else { 70 })), StrokeKind::Inside);
         }
+        // hit line + sparks on the keys that are sounding
+        p.line_segment([pos2(rect.left(), kb_top), pos2(rect.right(), kb_top)], Stroke::new(9.0_f32, Color32::from_rgba_unmultiplied(s.primary.r(), s.primary.g(), s.primary.b(), 36)));
+        p.line_segment([pos2(rect.left(), kb_top), pos2(rect.right(), kb_top)], Stroke::new(2.5_f32, s.primary));
+        for pi in lo..=hi {
+            if let Some((ch, vel)) = active[pi as usize] {
+                let (x, wd) = key_x(pi);
+                let c = hsl(ch as f32 * 47.0 + 190.0, 0.8, 0.65);
+                let k = 0.5 + 0.5 * vel as f32 / 127.0;
+                p.circle_filled(pos2(x + wd / 2.0, kb_top), wd * 1.2 * k, Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 40));
+                p.circle_filled(pos2(x + wd / 2.0, kb_top), wd * 0.6 * k, Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 95));
+                p.circle_filled(pos2(x + wd / 2.0, kb_top), wd * 0.25 * k, Color32::from_white_alpha(200));
+            }
+        }
+        // keyboard
         let kb = Rect::from_min_max(pos2(rect.left(), kb_top), rect.max);
-        p.rect_filled(kb, CornerRadius { nw: 0, ne: 0, sw: 22, se: 22 }, Color32::from_black_alpha(120));
+        p.rect_filled(kb, CornerRadius { nw: 0, ne: 0, sw: 26, se: 26 }, Color32::from_black_alpha(160));
         for pi in (lo..=hi).filter(|p| !is_black(*p)) {
             let (x, wd) = key_x(pi);
-            let c = active[pi as usize].map_or(Color32::from_gray(238), |ch| hsl(ch as f32 * 47.0 + 190.0, 0.75, 0.66));
-            p.rect_filled(Rect::from_min_max(pos2(x + 0.5, kb_top + 2.0), pos2(x + wd - 0.5, rect.bottom() - 3.0)), cr(4.0), c);
+            let down = active[pi as usize];
+            let top = kb_top + 4.0 + if down.is_some() { 2.0 } else { 0.0 };
+            let base = down.map_or(Color32::from_gray(238), |(ch, _)| hsl(ch as f32 * 47.0 + 190.0, 0.72, 0.64));
+            let kr = Rect::from_min_max(pos2(x + 0.8, top), pos2(x + wd - 0.8, rect.bottom() - 5.0));
+            p.rect_filled(kr, cr(6.0), base);
+            if down.is_none() {
+                p.rect_filled(Rect::from_min_max(pos2(kr.left(), kr.top() + kr.height() * 0.7), kr.max), cr(6.0), Color32::from_black_alpha(24));
+            }
+            if pi % 12 == 0 {
+                p.text(pos2(x + wd / 2.0, rect.bottom() - 16.0), Align2::CENTER_CENTER, note_name(pi), FontId::proportional((wd * 0.42).clamp(8.0, 13.0)), Color32::from_gray(105));
+            }
         }
         for pi in (lo..=hi).filter(|p| is_black(*p)) {
             let (x, wd) = key_x(pi);
-            let c = active[pi as usize].map_or(Color32::from_gray(22), |ch| hsl(ch as f32 * 47.0 + 190.0, 0.75, 0.45));
-            p.rect_filled(Rect::from_min_max(pos2(x, kb_top + 2.0), pos2(x + wd, kb_top + kb_h * 0.62)), cr(3.0), c);
+            let down = active[pi as usize];
+            let bottom = kb_top + kb_h * 0.62 + if down.is_some() { 2.0 } else { 0.0 };
+            let c = down.map_or(Color32::from_gray(24), |(ch, _)| hsl(ch as f32 * 47.0 + 190.0, 0.75, 0.46));
+            let kr = Rect::from_min_max(pos2(x, kb_top + 4.0), pos2(x + wd, bottom));
+            p.rect_filled(kr, cr(5.0), c);
+            p.rect_filled(Rect::from_min_max(pos2(x + wd * 0.2, kr.top() + 4.0), pos2(x + wd * 0.45, (kr.bottom() - 10.0).max(kr.top() + 6.0))), cr(3.0), Color32::from_white_alpha(38));
         }
-        p.line_segment([pos2(rect.left(), kb_top), pos2(rect.right(), kb_top)], Stroke::new(2.0_f32, s.primary));
+        // note names chip + drum indicator
         let names: Vec<String> = (0..128u8).filter(|i| active[*i as usize].is_some()).map(note_name).collect();
         let label = if names.is_empty() { "—".to_string() } else { names.join("  ") };
-        p.text(rect.left_top() + vec2(16.0, 12.0), Align2::LEFT_TOP, label, FontId::proportional(18.0), Color32::WHITE);
+        let wchip = label.chars().count() as f32 * 10.5 + 28.0;
+        p.rect_filled(Rect::from_min_size(rect.left_top() + vec2(14.0, 14.0), vec2(wchip.min(rect.width() - 150.0).max(40.0), 30.0)), cr(15.0), Color32::from_black_alpha(130));
+        p.text(rect.left_top() + vec2(28.0, 29.0), Align2::LEFT_CENTER, label, FontId::proportional(17.0), Color32::WHITE);
+        if score.has_drums {
+            let pill = Rect::from_min_size(pos2(rect.right() - 100.0, rect.top() + 14.0), vec2(86.0, 30.0));
+            p.rect_filled(pill, cr(15.0), Color32::from_rgba_unmultiplied(255, 170, 60, (36.0 + 160.0 * drum) as u8));
+            p.text(pill.center(), Align2::CENTER_CENTER, "DRUMS", FontId::proportional(13.0), Color32::from_white_alpha((120.0 + 135.0 * drum) as u8));
+        }
     }
 
     fn page_settings(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
@@ -678,6 +787,8 @@ impl App {
                     ui.label(RichText::new(format!("{} {}", self.brand(), crate::VERSION_LABEL)).color(s.on_surface_var));
                 });
                 ui.add_space(8.0);
+                self.viz_settings_ui(ui, &s);
+                ui.add_space(14.0);
                 ui.label(RichText::new("Spotify").size(18.0).strong().color(s.primary));
                 ui.label(RichText::new("1. Create an app at developer.spotify.com/dashboard.\n2. Add the redirect URI below. 3. Paste its Client ID here and connect.\nPlayback needs Spotify Premium and an open Spotify device.").color(s.on_surface_var));
                 ui.horizontal(|ui| {
@@ -897,7 +1008,7 @@ impl App {
         // toast
         if let Some((m, _)) = &self.toast {
             egui::Area::new(Id::new("toast"))
-                .anchor(Align2::CENTER_BOTTOM, [0.0, -(s.player_h + 34.0)])
+                .anchor(Align2::CENTER_BOTTOM, [0.0, -(if self.mini { 16.0 } else { s.player_h + 34.0 })])
                 .order(egui::Order::Tooltip)
                 .show(ctx, |ui| {
                     Frame::new()

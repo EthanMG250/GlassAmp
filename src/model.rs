@@ -206,6 +206,18 @@ pub struct Config {
     pub discord_timestamps: bool,
     pub cider_port: u16,
     pub cider_token: String,
+    pub viz_enabled: bool,
+    pub viz_style: u8,
+    pub viz_bars: u32,
+    pub viz_gain: f32,
+    pub viz_smooth: f32,
+    pub viz_peaks: bool,
+    pub viz_color: u8,
+    pub viz_now: bool,
+    pub viz_player_bar: bool,
+    pub viz_mini: bool,
+    pub mini_on_top: bool,
+    pub midi_window: f32,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -220,6 +232,18 @@ impl Default for Config {
             discord_timestamps: true,
             cider_port: 10767,
             cider_token: String::new(),
+            viz_enabled: false, // visualizers are opt-in: Settings -> Visualizers
+            viz_style: 2,
+            viz_bars: 48,
+            viz_gain: 0.0,
+            viz_smooth: 0.5,
+            viz_peaks: true,
+            viz_color: 0,
+            viz_now: true,
+            viz_player_bar: false,
+            viz_mini: true,
+            mini_on_top: true,
+            midi_window: 4.0,
         }
     }
 }

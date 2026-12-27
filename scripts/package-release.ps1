@@ -3,10 +3,10 @@
    GlassAmp-<tag>-windows-x64.zip   (exe + README + LICENSE + CHANGELOG + branding images)
    GlassAmp-<tag>-windows-x64.exe   (standalone)
    SHA256SUMS.txt
- Usage:  ./scripts/package-release.ps1 -Tag v1.0
+ Usage:  ./scripts/package-release.ps1 -Tag v1.1
 #>
 param(
-  [string]$Tag = "v1.0",
+  [string]$Tag = "v1.1",
   [switch]$SkipBuild
 )
 $ErrorActionPreference = "Stop"

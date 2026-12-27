@@ -17,6 +17,7 @@ pub struct Note {
     pub end: f64,
     pub pitch: u8,
     pub ch: u8,
+    pub vel: u8,
 }
 
 pub struct MidiScore {
@@ -26,12 +27,13 @@ pub struct MidiScore {
     pub title: Option<String>,
     pub lo: u8, // keyboard range shown (starts on a C)
     pub hi: u8,
+    pub has_drums: bool,
 }
 
 enum Item {
     Tempo(u32),
     Msg(Vec<u8>),
-    On(u8, u8),
+    On(u8, u8, u8),
     Off(u8, u8),
 }
 
@@ -74,7 +76,7 @@ pub fn load(path: &Path) -> Result<MidiScore, String> {
                     }
                     match message {
                         MidiMessage::NoteOn { key, vel } if vel.as_int() > 0 => {
-                            items.push((tick, Item::On(ch, key.as_int())))
+                            items.push((tick, Item::On(ch, key.as_int(), vel.as_int())))
                         }
                         MidiMessage::NoteOn { key, .. } | MidiMessage::NoteOff { key, .. } => {
                             items.push((tick, Item::Off(ch, key.as_int())))
@@ -106,8 +108,8 @@ pub fn load(path: &Path) -> Result<MidiScore, String> {
         match item {
             Item::Tempo(t) => us_per_beat = t,
             Item::Msg(b) => events.push((cur_sec, b)),
-            Item::On(ch, k) => {
-                notes.push(Note { start: cur_sec, end: f64::NAN, pitch: k, ch });
+            Item::On(ch, k, v) => {
+                notes.push(Note { start: cur_sec, end: f64::NAN, pitch: k, ch, vel: v });
                 open.entry((ch, k)).or_default().push(notes.len() - 1);
             }
             Item::Off(ch, k) => {
@@ -127,10 +129,13 @@ pub fn load(path: &Path) -> Result<MidiScore, String> {
         }
     }
     notes.sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap_or(std::cmp::Ordering::Equal));
+    // the keyboard range ignores the drum channel (its "pitches" are instrument numbers)
     let (mn, mx) = notes
         .iter()
+        .filter(|n| n.ch != 9)
         .fold((127u8, 0u8), |(a, b), n| (a.min(n.pitch), b.max(n.pitch)));
-    let (mn, mx) = if notes.is_empty() { (48, 84) } else { (mn, mx) };
+    let (mn, mx) = if mx < mn { (48, 84) } else { (mn, mx) };
+    let has_drums = notes.iter().any(|n| n.ch == 9);
     let mut lo = (mn / 12) * 12;
     let mut hi = ((mx / 12) * 12 + 11).min(127);
     while hi - lo < 47 {
@@ -144,7 +149,7 @@ pub fn load(path: &Path) -> Result<MidiScore, String> {
             break;
         }
     }
-    Ok(MidiScore { notes, events, length, title, lo, hi })
+    Ok(MidiScore { notes, events, length, title, lo, hi, has_drums })
 }
 
 pub fn note_name(p: u8) -> String {

@@ -15,11 +15,14 @@ mod theme;
 mod ui_eq;
 mod ui_extra;
 mod ui_main;
+mod ui_mini;
 mod ui_theme;
+mod ui_viz;
+mod viz;
 mod widgets;
 
 /// Shown in Settings and Credits.
-pub const VERSION_LABEL: &str = "v1.0 release";
+pub const VERSION_LABEL: &str = "v1.1 release";
 
 pub const LOGO_PNG: &[u8] = include_bytes!("../assets/logo.png");
 pub const ETHAN_PNG: &[u8] = include_bytes!("../assets/ethanmg250.png");

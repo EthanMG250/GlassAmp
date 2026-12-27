@@ -1,6 +1,6 @@
 [package]
 name = "glassamp"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 rust-version = "1.92"
 description = "GlassAmp / Amp: AIMP-style music player with real liquid glass, equalizer, MIDI piano roll, Spotify mode, Discord presence and .gat themes"

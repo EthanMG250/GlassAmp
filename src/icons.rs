@@ -19,7 +19,7 @@ icons! {
     Edit => "edit", Trash => "trash", Import => "import", Export => "export",
     Now => "now", Songs => "songs", Playlist => "playlist", Album => "album",
     Spotify => "spotify", Theme => "theme", Settings => "settings", Piano => "piano",
-    Heart => "heart", Link => "link", Eq => "eq", Cider => "cider",
+    Heart => "heart", Link => "link", Eq => "eq", Cider => "cider", Mini => "mini", Expand => "expand", Pin => "pin",
 }
 
 pub struct Icons {

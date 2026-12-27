@@ -26,6 +26,7 @@ use symphonia::core::{
 
 use crate::eq::{EqDsp, EqParams, BANDS};
 use crate::platform::guard;
+use crate::viz::VizTap;
 
 const NONE: u64 = u64::MAX;
 
@@ -203,14 +204,17 @@ pub struct SymSource {
     total: Option<Duration>,
     tick: u32,
     eq: EqDsp,
+    tap: Arc<VizTap>,
+    viz_buf: Vec<f32>,
+    viz_acc: f32,
 }
 
 impl SymSource {
-    fn open(path: &Path, pos_ms: Arc<AtomicU64>, seek_ms: Arc<AtomicU64>, eq: Arc<EqParams>) -> Result<Self, String> {
+    fn open(path: &Path, pos_ms: Arc<AtomicU64>, seek_ms: Arc<AtomicU64>, eq: Arc<EqParams>, tap: Arc<VizTap>) -> Result<Self, String> {
         let core = Core::open(path)?;
         let eq = EqDsp::new(eq, core.rate, core.channels as usize);
         // duration is taken from the tags (lofty) by the library, not needed here
-        Ok(Self { core, pos_ms, seek_ms, total: None, tick: 0, eq })
+        Ok(Self { core, pos_ms, seek_ms, total: None, tick: 0, eq, tap, viz_buf: Vec::with_capacity(600), viz_acc: 0.0 })
     }
     fn publish(&self) {
         let c = &self.core;
@@ -237,6 +241,18 @@ impl Iterator for SymSource {
         }
         let ch = self.core.channels.max(1) as usize;
         let v = self.eq.process(self.core.buf[self.core.idx], self.core.idx % ch);
+        if self.tap.enabled.load(Relaxed) {
+            // downmix to mono in batches of 512 frames for the visualizer (zero cost when it is off)
+            self.viz_acc += v;
+            if self.core.idx % ch == ch - 1 {
+                self.viz_buf.push(self.viz_acc / ch as f32);
+                self.viz_acc = 0.0;
+                if self.viz_buf.len() >= 512 {
+                    self.tap.push(&self.viz_buf, self.core.rate);
+                    self.viz_buf.clear();
+                }
+            }
+        }
         self.core.idx += 1;
         self.core.delivered += 1;
         self.tick = self.tick.wrapping_add(1);
@@ -269,6 +285,7 @@ pub struct Engine {
     pos_ms: Arc<AtomicU64>,
     seek_ms: Arc<AtomicU64>,
     eq: Arc<EqParams>,
+    tap: Arc<VizTap>,
 }
 
 impl Engine {
@@ -281,13 +298,14 @@ impl Engine {
             pos_ms: Arc::new(AtomicU64::new(0)),
             seek_ms: Arc::new(AtomicU64::new(NONE)),
             eq: Arc::new(EqParams::new()),
+            tap: Arc::new(VizTap::new()),
         })
     }
     pub fn play(&mut self, path: &Path, vol: f32) -> Result<(), String> {
         self.stop();
         let pos = Arc::new(AtomicU64::new(0));
         let seek = Arc::new(AtomicU64::new(NONE));
-        let src = guard(|| SymSource::open(path, pos.clone(), seek.clone(), self.eq.clone()))
+        let src = guard(|| SymSource::open(path, pos.clone(), seek.clone(), self.eq.clone(), self.tap.clone()))
             .ok_or_else(|| "The decoder crashed on this file, skipped".to_string())??;
         let sink = Sink::try_new(&self.handle).map_err(|e| e.to_string())?;
         sink.set_volume(vol);
@@ -328,6 +346,9 @@ impl Engine {
     }
     pub fn finished(&self) -> bool {
         self.sink.as_ref().map_or(false, |s| s.empty())
+    }
+    pub fn viz_tap(&self) -> Arc<VizTap> {
+        self.tap.clone()
     }
     /// Live-updates the equalizer (takes effect within a few milliseconds, also mid-track).
     pub fn set_eq(&self, enabled: bool, preamp_db: f32, gains: &[f32; BANDS]) {

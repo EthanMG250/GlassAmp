@@ -14,7 +14,7 @@ use std::{
 pub const DEFAULT_APP_ID: &str = "1583434844057239555";
 
 /// Art-asset key you upload to your Discord application (assets/logo.png).
-pub const LOGO_KEY: &str = "logo";
+pub const LOGO_KEY: &str = "glassamp_logo";
 
 pub struct Info {
     pub title: String,

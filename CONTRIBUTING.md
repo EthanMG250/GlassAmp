@@ -18,6 +18,7 @@ cargo run --release     # Rust 1.92+, MSVC toolchain
 | `src/engine.rs`, `src/eq.rs` | Audio decoding (Symphonia + Opus) and playback, equalizer DSP and `.gaeq` |
 | `src/midi.rs` | MIDI parsing, playback through the Windows synth |
 | `src/spotify.rs`, `src/cider.rs`, `src/discord.rs` | Spotify Web API / OAuth; Cider RPC (Apple Music); Discord IPC presence |
+| `src/viz.rs`, `src/ui_viz.rs`, `src/ui_mini.rs` | Visualizer tap + FFT analyzer; visualizer styles and settings; mini mode |
 | `src/ui_extra.rs` | Cider page, settings fields, Linux edge-resize grips |
 | `packaging/` | Arch `PKGBUILD`s, `.desktop` entry, hicolor icons |
 | `src/model.rs`, `src/meta.rs`, `src/playlist_io.rs` | Library, tags (lofty), `.wpl`/`.m3u` |

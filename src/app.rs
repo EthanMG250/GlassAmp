@@ -12,6 +12,7 @@ use crate::{
     skin::{self, Theme},
     spotify::{self, SpMsg, SpotifyUi},
     theme::{self, Scheme},
+    viz::Analyzer,
 };
 use egui::{ColorImage, Context, TextureHandle, TextureOptions};
 use image::RgbaImage;
@@ -113,6 +114,8 @@ pub enum Act {
     EqReset,
     CiderPlayUrl(String),
     CiderPlayItem(String, String),
+    ToggleMini,
+    TogglePin,
 }
 
 pub struct Display {
@@ -152,6 +155,9 @@ pub struct App {
     pub sp: SpotifyUi,
     pub cider: CiderUi,
     pub startup_files: Vec<PathBuf>,
+    pub viz: Analyzer,
+    pub mini: bool,
+    pub normal_size: Option<egui::Vec2>,
     pub tx: mpsc::Sender<SpMsg>,
     pub rx: mpsc::Receiver<SpMsg>,
     pub seek_drag: Option<f64>,
@@ -263,6 +269,9 @@ impl App {
             sp: SpotifyUi::default(),
             cider: cider_ui,
             startup_files,
+            viz: Analyzer::new(),
+            mini: false,
+            normal_size: None,
             tx,
             rx,
             seek_drag: None,
@@ -832,6 +841,9 @@ impl App {
             if pv {
                 self.apply(ctx, Act::Prev)
             }
+            if ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::M)) {
+                self.apply(ctx, Act::ToggleMini)
+            }
         }
 
         if self.mode == Mode::Local && self.current.is_some() && self.started.elapsed() > Duration::from_millis(800) {
@@ -1289,6 +1301,15 @@ impl App {
             Act::CiderPlayItem(id, kind) => {
                 cider::call(&self.tx, &self.cider.settings, "/play-item".into(), Some(cider::play_item_body(&id, &kind)));
             }
+            Act::ToggleMini => self.set_mini(ctx, !self.mini),
+            Act::TogglePin => {
+                self.cfg.mini_on_top = !self.cfg.mini_on_top;
+                self.cfg.save();
+                if self.mini {
+                    let lvl = if self.cfg.mini_on_top { egui::viewport::WindowLevel::AlwaysOnTop } else { egui::viewport::WindowLevel::Normal };
+                    ctx.send_viewport_cmd(egui::ViewportCommand::WindowLevel(lvl));
+                }
+            }
             Act::EqReset => {
                 if let Some(p) = self.eq_builtin.first().cloned() {
                     self.eq.apply(&p);
@@ -1354,6 +1375,7 @@ impl eframe::App for App {
             self.last_title = name;
         }
         self.sync_presence();
+        self.update_viz(ctx);
         if self.eq_dirty {
             self.push_eq();
             self.eq_dirty = false;
@@ -1371,7 +1393,9 @@ impl eframe::App for App {
                 self.theme_changed_at = None;
             }
         }
-        ctx.request_repaint_after(Duration::from_millis(33));
+        // ~60 fps while something is animating (visualizer / MIDI roll), ~30 fps otherwise
+        let animating = self.viz_wanted() || (self.score.is_some() && self.page == Page::Now && !self.mini);
+        ctx.request_repaint_after(Duration::from_millis(if animating { 16 } else { 33 }));
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -1379,10 +1403,14 @@ impl eframe::App for App {
         let r = ui.max_rect();
         egui_glass::show_backdrop(ui, r);
         let mut acts: Vec<Act> = vec![];
-        self.titlebar(ui, &mut acts);
-        self.player_bar(ui, &mut acts);
-        self.nav_rail(ui);
-        self.central(ui, &mut acts);
+        if self.mini {
+            self.mini_ui(ui, &mut acts);
+        } else {
+            self.titlebar(ui, &mut acts);
+            self.player_bar(ui, &mut acts);
+            self.nav_rail(ui);
+            self.central(ui, &mut acts);
+        }
         self.overlays(&ctx, &mut acts);
         self.resize_grips(ui);
         for a in acts {

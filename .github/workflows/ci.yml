@@ -16,10 +16,16 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
-      - name: Install dependencies
+      - name: Prepare pacman
         run: |
-          pacman -Syu --noconfirm
-          pacman -S --noconfirm --needed git rust alsa-lib libxkbcommon wayland libx11 libxcursor libxi libxrandr libxcb vulkan-icd-loader pkgconf
+          sed -i 's/^[[:space:]]*DownloadUser/#DownloadUser/' /etc/pacman.conf
+          PAC="pacman --noconfirm --needed"
+          if pacman --help | grep -q -- --disable-sandbox; then PAC="$PAC --disable-sandbox"; fi
+          $PAC -Sy archlinux-keyring
+          $PAC -Su
+          $PAC -S git rust alsa-lib libxkbcommon wayland libx11 libxcursor libxi libxrandr libxcb vulkan-icd-loader pkgconf
       - uses: actions/checkout@v4
       - name: cargo check
-        run: cargo check --release
+        run: |
+          git config --global --add safe.directory '*'
+          cargo check --release

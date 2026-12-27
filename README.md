@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-v1.0%20release-8a6bff">
+  <img alt="Version" src="https://img.shields.io/badge/version-v1.1%20release-8a6bff">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3b82f6">
   <img alt="Windows 10/11" src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0ea5e9">
   <img alt="Arch Linux" src="https://img.shields.io/badge/platform-Arch%20Linux-1793d1">
@@ -37,8 +37,10 @@
 |---|---|
 | 🪟 **Real liquid glass** | Edge refraction, chromatic aberration, frost, specular rim and shadow, rendered on the GPU with [`egui_glass`](https://crates.io/crates/egui_glass). The glass refracts a backdrop made from your blurred cover art or your own wallpaper. |
 | 🅰️ **GlassAmp ⇄ Amp** | One switch. Glass **on** = *GlassAmp*. Glass **off** = flat Material look called just *Amp*: window title, title bar, Discord presence and credits all follow. |
+| 🌈 **Visualizers** (new in v1.1) | Six styles: Bars, Mirror, **Glass bars**, Wave, Radial and a **Glass orb**. Live spectrum from your audio files, drawn from the notes for MIDI. **Off by default**: turn them on in **Settings → Visualizers**. |
+| 🪟 **Mini mode** (new in v1.1) | A small always-on-top glass strip with cover, title, artist and controls. Button next to the title, or **Ctrl+M**. |
 | 🎚️ **10-band equalizer** | 31 Hz–16 kHz, ±12 dB, preamp, live response curve, 15 presets, your own presets, and shareable **`.gaeq`** files. |
-| 🎹 **MIDI with a piano roll** | Falling notes, an on-screen keyboard and the names of the notes sounding right now. |
+| 🎹 **MIDI with a big piano roll** | Large glassy falling notes with velocity shading, a full-size keyboard with key-press glow, drum indicator, adjustable fall time and the names of the notes sounding right now. |
 | 🎨 **Themeable down to the font** | Colours, the whole glass material, fonts (UI + title bar), the title bar and its window buttons, wallpaper. Save and share as **`.gat`** files. |
 | 🍎 **Cider (Apple Music)** | Cider 2 / v4.1+ shows up as a third source next to Local and Spotify: now-playing, play/pause/seek/volume/shuffle/repeat, queue and "play this Apple Music link", over Cider's local RPC. |
 | 🟢 **Spotify mode** | Log in once; your playlists play through your Spotify account. A *Local \| Spotify* switch shows up while Spotify is open. |
@@ -49,15 +51,15 @@
 
 Grab the latest build from the **[Releases page](../../releases)**: unzip and run `GlassAmp.exe`. No installer, no admin rights, nothing written outside `%APPDATA%\GlassAmp`.
 
-> **Heads-up:** the executable isn't code-signed, so Windows SmartScreen may show *"Windows protected your PC"* the first time. Click **More info → Run anyway**.
+> **Heads-up:** the executable isn't code-signed, so Windows SmartScreen may show *"Windows protected your PC"* the first time. Click **More info → Run anyway**. Every release includes `SHA256SUMS.txt` so you can verify the download.
 
 **Requirements:** Windows 10 or 11 (64-bit) and a GPU/driver with Direct3D 12 or Vulkan.
 
 ### 🐧 Arch Linux (pacman)
-Every release also ships a ready-made package, `glassamp-local-1.0-1-x86_64.pkg.tar.zst`:
+Every release also ships a ready-made package, `glassamp-local-1.1-1-x86_64.pkg.tar.zst`:
 
 ```bash
-sudo pacman -U glassamp-local-1.0-1-x86_64.pkg.tar.zst
+sudo pacman -U glassamp-local-1.1-1-x86_64.pkg.tar.zst
 ```
 
 Or build one yourself from a checkout (no GitHub needed):
@@ -95,6 +97,18 @@ Missing tags are simply not shown. If a file has no title, the file name is used
 3. Right-click a song (or press the **⋮** icon) for *Add to playlist / album*, *Edit metadata* and more.
 4. Open **EQ** and pick a preset, or **Theme** and make it yours.
 
+## 🌈 Visualizers
+
+Visualizers are **off by default**. To turn them on:
+
+> **Settings → Visualizers → Enable visualizers**
+
+Then pick a style (Bars · Mirror · Glass bars · Wave · Radial · Glass orb), colours (Accent / Rainbow / Sunset / Ocean), the number of bars, sensitivity and smoothness, and where to show them: on the **Now playing** page, **behind the player bar**, and in **mini mode**. A live preview sits right under the options.
+
+* Local audio files: a real FFT of what you hear (after the equalizer). MIDI: drawn from the notes that sound.
+* Spotify and Cider play their audio outside GlassAmp, so there is nothing to analyse in those modes.
+* When they're off, the audio tap and the FFT don't run at all, so there is no cost.
+
 ## 🪟 Liquid glass, or just Amp
 
 <table>
@@ -126,7 +140,7 @@ No font glyphs, so nothing ever turns into a box. All 33 icons live in [`assets/
 
 Shows **Listening to \<song\>** with artist, album, a progress bar, the cover art and the GlassAmp logo as the small icon. With nothing playing it shows the app name; in **Spotify mode it's cleared** (Spotify has its own).
 
-  <img alt="Discord Rich Presence Demonstration" src="assets/branding/Screenshot 2026-12-18 165208.png" width="75%">
+	<img alt="Discord Rich Presence Demonstration" src="assets/branding/Screenshot 2026-12-18 165208.png" width="75%">
 
 If the release you're using has a built-in Discord application, it just works. Otherwise (or to use your own):
 
@@ -163,7 +177,7 @@ cargo run --release
 
 * **Rust 1.92 or newer** (required by `egui_glass`). Windows: MSVC toolchain. Linux: `alsa-lib`, `libxkbcommon`, `wayland`, `libx11`, `libxcursor`, `libxi`, `libxrandr`, `libxcb`, `vulkan-icd-loader`, `pkgconf`.
 * The icon is embedded into the `.exe` with `winresource`; if the Windows resource compiler isn't found you just get a warning.
-* Make a release zip: `./scripts/package-release.ps1 -Tag v1.0` → `dist/`.
+* Make a release zip: `./scripts/package-release.ps1 -Tag v1.1` → `dist/`.
 * Regenerate the PNG assets: `python tools/make_icons.py` and `python tools/make_branding.py` (needs Pillow).
 
 Project layout: [CONTRIBUTING.md](CONTRIBUTING.md).
