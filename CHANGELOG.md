@@ -7,7 +7,8 @@ All notable changes to this project are documented here. Format based on
 
 ### Added
 - **ANCLE (`.ancl`) playback** with seeking, through libancle loaded at run time (GlassAmp still builds and runs without it). Settings → Library shows whether libancle was found.
-- `audio/x-ancle` MIME type and desktop entry association, so file managers open `.ancl` files with GlassAmp.
+- **ANLE (`.anne`) playback**, lossless and nearly lossless, with seeking, through the `anle` decoder tool (GlassAmp runs without it). Settings → Library shows whether it was found.
+- `audio/x-ancle` and `audio/x-anle` MIME types and desktop entry association, so file managers open `.ancl` files with GlassAmp.
 
 ### Fixed
 - Linux: the app crashed at start on X11 when `libxkbcommon-x11` wasn't installed; the pacman packages now depend on it.

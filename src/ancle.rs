@@ -144,7 +144,7 @@ fn get64(b: &[u8], i: usize) -> u64 {
     get32(b, i) as u64 | (get32(b, i + 4) as u64) << 32
 }
 
-fn crc32(data: &[u8], crc: u32) -> u32 {
+pub(crate) fn crc32(data: &[u8], crc: u32) -> u32 {
     static TABLE: OnceLock<[u32; 256]> = OnceLock::new();
     let t = TABLE.get_or_init(|| {
         let mut t = [0u32; 256];

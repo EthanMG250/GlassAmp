@@ -36,6 +36,9 @@ enum Dec {
     /// ANCLE `.ancl`: container read in Rust, packets decoded by libancle (see ancle.rs).
     #[cfg(not(target_os = "android"))]
     Ancl(crate::ancle::AnclDecoder),
+    /// ANLE `.anne`: decoded by the `anle` tool through a pipe (see anle.rs).
+    #[cfg(not(target_os = "android"))]
+    Anne(crate::anle::AnneDecoder),
 }
 
 struct Core {
@@ -60,12 +63,19 @@ fn new_opus(ch: usize) -> Result<OpusDecoder, String> {
 
 impl Core {
     #[cfg(not(target_os = "android"))]
-    fn open_ancl(path: &Path) -> Result<Core, String> {
-        let d = crate::ancle::AnclDecoder::open(path)?;
-        let (rate, channels) = (d.rate, d.channels);
+    fn open_ext(path: &Path) -> Result<Core, String> {
+        let (dec, rate, channels) = if crate::model::ext(path) == "anne" {
+            let d = crate::anle::AnneDecoder::open(path)?;
+            let (r, c) = (d.rate, d.channels);
+            (Dec::Anne(d), r, c)
+        } else {
+            let d = crate::ancle::AnclDecoder::open(path)?;
+            let (r, c) = (d.rate, d.channels);
+            (Dec::Ancl(d), r, c)
+        };
         let mut core = Core {
             format: None,
-            dec: Dec::Ancl(d),
+            dec,
             track_id: 0,
             time_base: None,
             rate,
@@ -85,8 +95,8 @@ impl Core {
 
     fn open(path: &Path) -> Result<Core, String> {
         #[cfg(not(target_os = "android"))]
-        if crate::model::ext(path) == "ancl" {
-            return Self::open_ancl(path);
+        if matches!(crate::model::ext(path).as_str(), "ancl" | "anne") {
+            return Self::open_ext(path);
         }
         let file = File::open(path).map_err(|e| e.to_string())?;
         // `File` is a seekable MediaSource that knows its byte length => FLAC/Ogg/M4A seeking works.
@@ -145,8 +155,10 @@ impl Core {
         self.buf.clear();
         self.idx = 0;
         #[cfg(not(target_os = "android"))]
-        if let Dec::Ancl(d) = &mut self.dec {
-            return guard(|| d.decode_into(&mut self.buf)).unwrap_or(false);
+        match &mut self.dec {
+            Dec::Ancl(d) => return guard(|| d.decode_into(&mut self.buf)).unwrap_or(false),
+            Dec::Anne(d) => return guard(|| d.decode_into(&mut self.buf)).unwrap_or(false),
+            _ => {}
         }
         let Some(format) = self.format.as_mut() else { return false };
         let mut guard_count = 0;
@@ -192,7 +204,7 @@ impl Core {
                     }
                 }
                 #[cfg(not(target_os = "android"))]
-                Dec::Ancl(_) => unreachable!(),
+                Dec::Ancl(_) | Dec::Anne(_) => unreachable!(),
             };
             if !ok || self.buf.is_empty() {
                 continue;
@@ -212,8 +224,19 @@ impl Core {
 
     fn seek(&mut self, secs: f64) {
         #[cfg(not(target_os = "android"))]
-        if let Dec::Ancl(d) = &mut self.dec {
-            let _ = guard(|| d.seek(secs));
+        let ext = match &mut self.dec {
+            Dec::Ancl(d) => {
+                let _ = guard(|| d.seek(secs));
+                true
+            }
+            Dec::Anne(d) => {
+                let _ = guard(|| d.seek(secs));
+                true
+            }
+            _ => false,
+        };
+        #[cfg(not(target_os = "android"))]
+        if ext {
             self.skip_frames = 0;
             self.buf.clear();
             self.idx = 0;
@@ -233,7 +256,7 @@ impl Core {
                 }
             }
             #[cfg(not(target_os = "android"))]
-            Dec::Ancl(_) => {}
+            Dec::Ancl(_) | Dec::Anne(_) => {}
         }
         // the demuxer lands on the packet *before* the target: drop the lead-in
         self.skip_frames = 0;

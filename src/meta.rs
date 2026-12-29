@@ -32,6 +32,13 @@ pub fn probe(path: &Path, id: u64) -> Track {
         }
         return t;
     }
+    #[cfg(not(target_os = "android"))]
+    if crate::model::ext(path) == "anne" {
+        if let Some(h) = crate::anle::probe(path) {
+            t.duration_secs = h.duration_secs();
+        }
+        return t;
+    }
     if let Some(Ok(tf)) = guard(|| lofty::read_from_path(path)) {
         t.duration_secs = tf.properties().duration().as_secs_f64();
         if let Some(tag) = tf.primary_tag().or_else(|| tf.first_tag()) {

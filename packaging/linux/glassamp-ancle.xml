@@ -9,4 +9,12 @@
     </magic>
     <generic-icon name="audio-x-generic"/>
   </mime-type>
+  <mime-type type="audio/x-anle">
+    <comment>ANLE lossless audio</comment>
+    <glob pattern="*.anne"/>
+    <magic priority="50">
+      <match type="string" offset="0" value="ANLE"/>
+    </magic>
+    <generic-icon name="audio-x-generic"/>
+  </mime-type>
 </mime-info>

@@ -16,6 +16,7 @@ depends=('alsa-lib' 'gcc-libs' 'glibc' 'libxkbcommon' 'libxkbcommon-x11' 'waylan
 makedepends=('cargo' 'pkgconf')
 optdepends=(
   'libancle: ANCLE (.ancl) playback, loaded at run time (build it from the VMF1/ANCLE sources)'
+  'anle: ANLE (.anne) playback (the anle tool from the VMF1/ANCLE sources)'
   'fluidsynth: MIDI playback (needs a running synth + a General MIDI soundfont)'
   'soundfont-fluid: General MIDI soundfont for FluidSynth'
   'timidity++: alternative MIDI synth'

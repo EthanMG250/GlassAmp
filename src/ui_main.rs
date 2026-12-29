@@ -830,12 +830,20 @@ impl App {
                 ui.label(RichText::new("Library").size(18.0).strong().color(s.primary));
                 ui.label(format!("{} tracks · {} playlists · {} albums", self.lib.tracks.len(), self.lib.playlists.len(), self.lib.albums.len()));
                 ui.label(RichText::new(format!("Data folder: {}", crate::model::data_dir().display())).color(s.on_surface_var));
-                ui.label(RichText::new("Formats: MP3, FLAC, OGG, Opus, WAV, M4A/AAC, AIFF, ANCLE (.ancl), MIDI").color(s.on_surface_var));
+                ui.label(RichText::new("Formats: MP3, FLAC, OGG, Opus, WAV, M4A/AAC, AIFF, ANCLE (.ancl), ANLE (.anne), MIDI").color(s.on_surface_var));
                 #[cfg(not(target_os = "android"))]
                 ui.label(
                     RichText::new(match crate::ancle::status() {
                         Ok(v) => format!("ANCLE: libancle {v} loaded"),
                         Err(e) => format!("ANCLE: {e}"),
+                    })
+                    .color(s.on_surface_var),
+                );
+                #[cfg(not(target_os = "android"))]
+                ui.label(
+                    RichText::new(match crate::anle::status() {
+                        Ok(p) => format!("ANLE: decoder {p}"),
+                        Err(e) => format!("ANLE: {e}"),
                     })
                     .color(s.on_surface_var),
                 );

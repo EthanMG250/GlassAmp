@@ -13,6 +13,7 @@ depends=('alsa-lib' 'gcc-libs' 'glibc' 'libxkbcommon' 'libxkbcommon-x11' 'waylan
 makedepends=('cargo' 'pkgconf')
 optdepends=(
   'libancle: ANCLE (.ancl) playback, loaded at run time (build it from the VMF1/ANCLE sources)'
+  'anle: ANLE (.anne) playback (the anle tool from the VMF1/ANCLE sources)'
   'fluidsynth: MIDI playback'
   'soundfont-fluid: General MIDI soundfont'
   'discord: Discord Rich Presence'
