@@ -187,6 +187,30 @@ fn valid_font(bytes: &[u8]) -> bool {
     ab_glyph::FontRef::try_from_slice(bytes).is_ok()
 }
 
+/// Asks fontconfig for a UI font: the first of Segoe UI, Inter or SF Pro Text that is really installed
+/// (fc-match substitutes silently, so the family it returns is checked), else whatever "sans-serif" is.
+#[cfg(target_os = "linux")]
+fn linux_ui_font() -> Option<(String, u32)> {
+    let ask = |pattern: &str| -> Option<(String, String, u32)> {
+        let out = std::process::Command::new("fc-match").args(["-f", "%{family}\n%{file}\n%{index}", pattern]).output().ok()?;
+        let txt = String::from_utf8_lossy(&out.stdout).into_owned();
+        let mut it = txt.lines();
+        let family = it.next()?.to_string();
+        let file = it.next()?.to_string();
+        // fontconfig puts a variable font's named instance in the high 16 bits; the face is the low 16
+        let index = it.next().and_then(|i| i.trim().parse::<u32>().ok()).unwrap_or(0) & 0xFFFF;
+        (!file.is_empty()).then_some((family, file, index))
+    };
+    for want in ["Segoe UI", "Inter", "SF Pro Text"] {
+        if let Some((fam, file, idx)) = ask(&format!("{want}:style=Regular")) {
+            if fam.split(',').any(|f| f.trim().eq_ignore_ascii_case(want)) {
+                return Some((file, idx));
+            }
+        }
+    }
+    ask("sans-serif:style=Regular").map(|(_, f, i)| (f, i))
+}
+
 pub fn install_fonts(ctx: &Context, ui_font: &Option<String>, title_font: &Option<String>) {
     let mut fonts = FontDefinitions::default();
     let add = |fonts: &mut FontDefinitions, key: &str, path: &str, front: bool| -> bool {
@@ -210,6 +234,19 @@ pub fn install_fonts(ctx: &Context, ui_font: &Option<String>, title_font: &Optio
             add(&mut fonts, k, p, false);
         }
     } else {
+        // Linux: the closest thing to Segoe UI that is installed (Segoe UI itself, Inter, SF Pro), else the
+        // desktop's own sans-serif, found with fontconfig. egui's bundled Ubuntu Light stays as the last fallback.
+        #[cfg(target_os = "linux")]
+        if let Some((path, index)) = linux_ui_font() {
+            if let Ok(bytes) = std::fs::read(&path) {
+                if ab_glyph::FontRef::try_from_slice_and_index(&bytes, index).is_ok() {
+                    let mut fd = FontData::from_owned(bytes);
+                    fd.index = index;
+                    fonts.font_data.insert("system_ui".into(), Arc::new(fd));
+                    fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "system_ui".into());
+                }
+            }
+        }
         for (k, p) in [
             ("droid", "/system/fonts/DroidSansFallback.ttf"),
             ("noto", "/usr/share/fonts/noto/NotoSans-Regular.ttf"),
