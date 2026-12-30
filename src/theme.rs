@@ -288,6 +288,9 @@ pub fn apply(ctx: &Context, s: &Scheme) {
     v.window_corner_radius = s.cr(24.0);
     v.window_stroke = Stroke::new(1.0_f32, s.ink(40));
     v.override_text_color = Some(s.on_surface);
+    // text fields: a soft glass well, not egui's solid black/white box
+    v.text_edit_bg_color = Some(s.ink(22));
+    v.extreme_bg_color = s.ink(30);
     v.selection.bg_fill = s.container;
     v.selection.stroke = Stroke::new(1.0_f32, s.primary);
     let r = s.cr(14.0);

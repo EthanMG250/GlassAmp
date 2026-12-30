@@ -22,6 +22,9 @@ icons! {
     Heart => "heart", Link => "link", Eq => "eq", Cider => "cider", Mini => "mini", Expand => "expand", Pin => "pin",
 }
 
+/// The PNGs are 128 px and drawn at 14 to 24 px, so they need mipmaps to stay crisp instead of thin and jagged.
+const ICON_TEX: TextureOptions = TextureOptions { mipmap_mode: Some(egui::TextureFilter::Linear), ..TextureOptions::LINEAR };
+
 pub struct Icons {
     tex: HashMap<Ic, TextureHandle>,
 }
@@ -33,7 +36,7 @@ impl Icons {
             if let Ok(img) = image::load_from_memory(bytes) {
                 let img = img.to_rgba8();
                 let ci = ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
-                tex.insert(*ic, ctx.load_texture(format!("icon_{ic:?}"), ci, TextureOptions::LINEAR));
+                tex.insert(*ic, ctx.load_texture(format!("icon_{ic:?}"), ci, ICON_TEX));
             }
         }
         Self { tex }

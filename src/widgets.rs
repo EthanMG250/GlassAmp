@@ -61,8 +61,8 @@ pub fn nav_item(ui: &mut Ui, icons: &Icons, s: &Scheme, ic: Ic, label: &str, sel
         p.rect_filled(pill, s.cr(16.0), s.ink(26));
     }
     let fg = if sel { s.on_secondary_container } else { s.on_surface_var };
-    icons.paint(p, ic, pill.center(), 20.0, fg);
-    p.text(pos2(rect.center().x, rect.top() + 45.0), Align2::CENTER_CENTER, label, FontId::proportional(12.0), fg);
+    icons.paint(p, ic, pill.center(), 22.0, fg);
+    p.text(pos2(rect.center().x, rect.top() + 45.0), Align2::CENTER_CENTER, label, FontId::proportional(12.5), fg);
     r.on_hover_cursor(CursorIcon::PointingHand)
 }
 
