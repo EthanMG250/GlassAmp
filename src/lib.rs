@@ -2,6 +2,8 @@
 mod ancle;
 #[cfg(not(target_os = "android"))]
 mod anle;
+#[cfg(not(target_os = "android"))]
+mod avtags;
 mod app;
 mod cider;
 mod discord;

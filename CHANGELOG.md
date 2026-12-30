@@ -11,12 +11,19 @@ All notable changes to this project are documented here. Format based on
 - `audio/x-ancle` and `audio/x-anle` MIME types and desktop entry association, so file managers open `.ancl` files with GlassAmp.
 
 - **Media keys and `playerctl` on Linux (MPRIS)**: play/pause, next, previous, seek and volume from keybinds, and the song shows in desktop media widgets.
+- **Tags and cover art in `.ancl` and `.anne`** (the VMF1 tag chunk): title, artist, album, genre, year, track and the front cover show in the library and the player, and *Edit metadata* writes them back without touching the audio.
+- Three more visualizer styles: **Blocks** (LED cells with held peaks), **Waveform** (filled min/max envelope) and **Seismograph** (a scrolling pen trace).
+- Visualizer **frame rate**: 24, 30, 50, 60, 72, 90 or 120 fps (`Settings → Visualizers → Frame rate`, default 60).
 
 ### Changed
+- The nav rail is clear liquid glass, and the panels no longer draw separator lines beside it.
+- Linux uses the system UI font (Segoe UI, Inter or SF Pro if installed, else fontconfig's sans-serif) instead of egui's bundled Ubuntu Light.
+- Icons are mipmapped, so they stay crisp at small sizes; nav icons are a little bigger; text fields use a soft glass fill instead of a solid black box.
 - The song right-click menu uses the same clear glass as the player bar, has a fixed width, and its section titles line up with the items.
 - Player bar: the title is centred on the cover art, the transport buttons sit exactly over the seek bar, and the times line up with the bar.
 
 ### Fixed
+- **Playback sounded noisy (all formats)**: the output opened at the device default (44.1 kHz on PipeWire/ALSA), so every 48 kHz file went through a linear resampler. The output now opens at the track's own rate and channel count, so GlassAmp no longer resamples.
 - Linux: the app crashed at start on X11 when `libxkbcommon-x11` wasn't installed; the pacman packages now depend on it.
 
 ## [1.1.0] — v1.1 release — 2026-12
