@@ -9,6 +9,9 @@ readme = "README.md"
 keywords = ["music-player", "egui", "liquid-glass", "equalizer", "midi"]
 categories = ["multimedia::audio", "gui"]
 build = "build.rs"
+# makepkg's work folders (packaging/arch/local builds in place): keep them out of cargo's file scan,
+# otherwise a pkg/ folder it can't read breaks the build ("failed to determine package fingerprint").
+exclude = ["packaging/arch/**/src/", "packaging/arch/**/pkg/", "packaging/arch/**/*.pkg.tar.*"]
 
 [lib]
 name = "glassamp"
