@@ -90,7 +90,7 @@ ninja -C ancle/build
 cmake --install ancle/build --prefix ~/.local
 ```
 
-GlassAmp looks for it in `$ANCLE_LIB` (a full path), the normal library path, `~/.local/lib`, `/usr/local/lib` and `/usr/lib`. **Settings → Library** shows whether it was found. Seeking works; `.ancl` files carry no tags yet, so the file name is used as the title.
+GlassAmp looks for it in `$ANCLE_LIB` (a full path), the normal library path, `~/.local/lib`, `/usr/local/lib` and `/usr/lib`. **Settings → Library** shows whether it was found. Seeking works. Tags and cover art in `.ancl` and `.anne` files (written by `ancle`/`anle` from the source file, or with `ancle tag`) show in the library and the player, and **Edit metadata** changes them in place without touching the audio. Files without tags show their file name.
 
 ### ANLE (`.anne`) playback
 Lossless and nearly lossless `.anne` files play through the `anle` decoder tool, which GlassAmp runs in the background. Build and install it from the same sources:
