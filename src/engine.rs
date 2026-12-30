@@ -352,9 +352,42 @@ impl Source for SymSource {
     }
 }
 
+/// Opens the default output device at `rate` Hz and `channels` channels when the device takes
+/// them, so rodio doesn't have to resample. rodio's own converter is linear interpolation, which
+/// adds audible noise and aliasing; PipeWire / PulseAudio / WASAPI resample far better if the
+/// device runs at another rate. Falls back to the device's default format.
+fn open_output(rate: u32, channels: u16) -> Option<(OutputStream, OutputStreamHandle, u32, u16)> {
+    use rodio::cpal::traits::{DeviceTrait, HostTrait};
+    let dev = rodio::cpal::default_host().default_output_device();
+    if let Some(dev) = &dev {
+        if let Ok(cfgs) = dev.supported_output_configs() {
+            let mut fits: Vec<_> = cfgs
+                .filter(|c| c.min_sample_rate().0 <= rate && rate <= c.max_sample_rate().0)
+                .filter(|c| c.channels() == channels || c.channels() == 2)
+                .collect();
+            // exact channel count first, then float output (no extra quantisation)
+            fits.sort_by_key(|c| (c.channels() != channels, c.sample_format() != rodio::cpal::SampleFormat::F32));
+            for c in fits {
+                let ch = c.channels();
+                let cfg = c.with_sample_rate(rodio::cpal::SampleRate(rate));
+                if let Ok((st, h)) = OutputStream::try_from_device_config(dev, cfg) {
+                    return Some((st, h, rate, ch));
+                }
+            }
+        }
+    }
+    let (st, h) = OutputStream::try_default().ok()?;
+    let (r, c) = dev
+        .and_then(|d| d.default_output_config().ok())
+        .map_or((0, 0), |c| (c.sample_rate().0, c.channels()));
+    Some((st, h, r, c))
+}
+
 pub struct Engine {
     _stream: OutputStream,
     handle: OutputStreamHandle,
+    out_rate: u32,
+    out_channels: u16,
     sink: Option<Sink>,
     pos_ms: Arc<AtomicU64>,
     seek_ms: Arc<AtomicU64>,
@@ -364,10 +397,12 @@ pub struct Engine {
 
 impl Engine {
     pub fn new() -> Option<Self> {
-        let (stream, handle) = OutputStream::try_default().ok()?;
+        let (stream, handle, out_rate, out_channels) = open_output(48_000, 2)?;
         Some(Self {
             _stream: stream,
             handle,
+            out_rate,
+            out_channels,
             sink: None,
             pos_ms: Arc::new(AtomicU64::new(0)),
             seek_ms: Arc::new(AtomicU64::new(NONE)),
@@ -381,6 +416,16 @@ impl Engine {
         let seek = Arc::new(AtomicU64::new(NONE));
         let src = guard(|| SymSource::open(path, pos.clone(), seek.clone(), self.eq.clone(), self.tap.clone()))
             .ok_or_else(|| "The decoder crashed on this file, skipped".to_string())??;
+        // Follow the file's sample rate so nothing is resampled inside GlassAmp.
+        let (rate, ch) = (src.core.rate, src.core.channels);
+        if rate != self.out_rate || (ch != self.out_channels && ch <= 2) {
+            if let Some((st, h, r, c)) = open_output(rate, ch.max(1)) {
+                self._stream = st;
+                self.handle = h;
+                self.out_rate = r;
+                self.out_channels = c;
+            }
+        }
         let sink = Sink::try_new(&self.handle).map_err(|e| e.to_string())?;
         sink.set_volume(vol);
         sink.append(src);
