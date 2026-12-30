@@ -14,6 +14,7 @@ pub fn probe(path: &Path, id: u64) -> Track {
     let mut t = Track {
         id,
         path: path.to_path_buf(),
+        stamp: crate::model::file_stamp(path),
         ..Default::default()
     };
     if is_midi(path) {

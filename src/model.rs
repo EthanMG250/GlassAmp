@@ -34,6 +34,21 @@ pub struct Track {
     pub track_no: Option<u32>,
     pub duration_secs: f64,
     pub is_midi: bool,
+    /// the file's size and modification time when its tags were read, so a file changed outside
+    /// GlassAmp (re-tagged, re-encoded) is read again; 0 in libraries saved before this existed
+    #[serde(default)]
+    pub stamp: u64,
+}
+
+/// Size and modification time of a file folded into one number (0 if it can't be read).
+pub fn file_stamp(p: &Path) -> u64 {
+    fs::metadata(p)
+        .ok()
+        .map(|m| {
+            let t = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as u64);
+            t ^ m.len().rotate_left(40)
+        })
+        .unwrap_or(0)
 }
 
 impl Track {
@@ -90,10 +105,27 @@ pub fn data_dir() -> PathBuf {
 
 impl Library {
     pub fn load() -> Self {
-        fs::read_to_string(data_dir().join("library.json"))
+        let mut lib: Self = fs::read_to_string(data_dir().join("library.json"))
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        if lib.refresh_changed() > 0 {
+            lib.save();
+        }
+        lib
+    }
+    /// Reads the tags again of every file that changed since it was added (or was added before
+    /// GlassAmp kept file stamps). Files that are gone are left as they are. Returns how many changed.
+    pub fn refresh_changed(&mut self) -> usize {
+        let mut n = 0;
+        for t in self.tracks.iter_mut() {
+            let st = file_stamp(&t.path);
+            if st != 0 && st != t.stamp {
+                *t = crate::meta::probe(&t.path, t.id);
+                n += 1;
+            }
+        }
+        n
     }
     pub fn save(&self) {
         let d = data_dir();

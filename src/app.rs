@@ -1395,6 +1395,9 @@ impl App {
             t.genre = opt(&ed.genre);
             t.year = ed.year;
             t.track_no = ed.track;
+            if res.is_ok() {
+                t.stamp = crate::model::file_stamp(&path);
+            }
         }
         self.lib.save();
         match res {
