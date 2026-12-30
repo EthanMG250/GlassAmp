@@ -13,6 +13,7 @@ All notable changes to this project are documented here. Format based on
 - **Media keys and `playerctl` on Linux (MPRIS)**: play/pause, next, previous, seek and volume from keybinds, and the song shows in desktop media widgets.
 - **Tags and cover art in `.ancl` and `.anne`** (the VMF1 tag chunk): title, artist, album, genre, year, track and the front cover show in the library and the player, and *Edit metadata* writes them back without touching the audio.
 - Three more visualizer styles: **Blocks** (LED cells with held peaks), **Waveform** (filled min/max envelope) and **Seismograph** (a scrolling pen trace).
+- A **Show visualizer** button on the *Now playing* page (and *Hide* beside the styles), so visualizers no longer have to be found in Settings.
 - Visualizer **frame rate**: 24, 30, 50, 60, 72, 90 or 120 fps (`Settings → Visualizers → Frame rate`, default 60).
 
 ### Changed
@@ -23,6 +24,7 @@ All notable changes to this project are documented here. Format based on
 - Player bar: the title is centred on the cover art, the transport buttons sit exactly over the seek bar, and the times line up with the bar.
 
 ### Fixed
+- Files tagged or changed outside GlassAmp kept their old details in the library; their tags are now read again when the file changes.
 - **Playback sounded noisy (all formats)**: the output opened at the device default (44.1 kHz on PipeWire/ALSA), so every 48 kHz file went through a linear resampler. The output now opens at the track's own rate and channel count, so GlassAmp no longer resamples.
 - Linux: the app crashed at start on X11 when `libxkbcommon-x11` wasn't installed; the pacman packages now depend on it.
 

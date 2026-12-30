@@ -636,11 +636,23 @@ impl App {
                             self.cfg.save();
                         }
                     }
+                    if w::pill_button(ui, &self.icons, &s, Some(Ic::Close), "Hide", false).clicked() {
+                        self.cfg.viz_now = false;
+                        self.cfg.save();
+                    }
                 });
                 let size = ui.available_size();
                 let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
                 ui.painter().rect_filled(rect, cr(24.0), Color32::from_black_alpha(70));
                 self.draw_viz(ui, rect.shrink(14.0), self.cfg.viz_style, 1.0);
+            } else if self.mode == Mode::Local && !is_midi {
+                // visualizers are off by default; offer them right here instead of only in Settings
+                ui.add_space(10.0);
+                if w::pill_button(ui, &self.icons, &s, Some(Ic::Eq), "Show visualizer", false).clicked() {
+                    self.cfg.viz_enabled = true;
+                    self.cfg.viz_now = true;
+                    self.cfg.save();
+                }
             } else if self.cfg.viz_enabled && self.mode != Mode::Local {
                 ui.add_space(8.0);
                 ui.label(RichText::new("Visualizers need a local audio file: Spotify and Cider audio can't be tapped.").size(13.0).color(s.on_surface_var));
