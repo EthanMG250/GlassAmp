@@ -31,7 +31,7 @@ impl App {
         let brand = self.brand();
         let logo = self.logo.clone();
         let ctx = ui.ctx().clone();
-        Panel::top("title").exact_size(tb.height.max(28.0)).frame(Frame::NONE).show(ui, |ui| {
+        Panel::top("title").exact_size(tb.height.max(28.0)).show_separator_line(false).frame(Frame::NONE).show(ui, |ui| {
             let rect = ui.max_rect();
             if tb.bg[3] > 0 {
                 let r = tb.rounding.round().clamp(0.0, 80.0) as u8;
@@ -171,9 +171,10 @@ impl App {
         Panel::left("nav")
             .exact_size(wnav + 12.0)
             .resizable(false)
+            .show_separator_line(false)
             .frame(Frame::new().inner_margin(Margin { left: 12, right: 0, top: 2, bottom: 12 }))
             .show(ui, |ui| {
-                theme::surface(ui, &s, Kind::Panel, 28.0, 6, |ui| {
+                theme::surface(ui, &s, Kind::Rail, 28.0, 6, |ui| {
                     ui.set_min_size(ui.available_size());
                     let mut items = vec![(Page::Now, Ic::Now, "Now"), (Page::Songs, Ic::Songs, "Songs"), (Page::Playlists, Ic::Playlist, "Playlists"), (Page::Albums, Ic::Album, "Albums"), (Page::Eq, Ic::Eq, "EQ")];
                     if self.sp.client.is_some() {
@@ -203,6 +204,7 @@ impl App {
         Panel::bottom("player")
             .exact_size(s.player_h + 12.0)
             .resizable(false)
+            .show_separator_line(false)
             .frame(Frame::new().inner_margin(Margin { left: 12, right: 12, top: 0, bottom: 12 }))
             .show(ui, |ui| {
                 theme::surface(ui, &s, Kind::Bar, 32.0, 14, |ui| {

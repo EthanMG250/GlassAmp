@@ -216,6 +216,8 @@ pub struct Config {
     pub viz_now: bool,
     pub viz_player_bar: bool,
     pub viz_mini: bool,
+    /// visualizer frame rate (24, 30, 50, 60, 72, 90 or 120)
+    pub viz_fps: u16,
     pub mini_on_top: bool,
     pub midi_window: f32,
 }
@@ -242,6 +244,7 @@ impl Default for Config {
             viz_now: true,
             viz_player_bar: false,
             viz_mini: true,
+            viz_fps: 60,
             mini_on_top: true,
             midi_window: 4.0,
         }

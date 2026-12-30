@@ -9,6 +9,8 @@ use std::sync::{
 const RING: usize = 8192;
 pub const FFT_N: usize = 4096;
 const WAVE_POINTS: usize = 256;
+const ENV_POINTS: usize = 180;
+const SEIS_POINTS: usize = 240;
 
 struct Ring {
     buf: Vec<f32>,
@@ -56,6 +58,11 @@ pub struct Analyzer {
     pub bars: Vec<f32>,
     pub peaks: Vec<f32>,
     pub wave: Vec<f32>,
+    /// min/max envelope of the last ~85 ms, for the Waveform style
+    pub env: Vec<(f32, f32)>,
+    /// loudness history, newest last, for the Seismograph style
+    pub seis: Vec<f32>,
+    flip: bool,
 }
 
 fn fft(re: &mut [f32], im: &mut [f32], cos: &[f32], sin: &[f32], rev: &[usize]) {
@@ -106,7 +113,18 @@ impl Analyzer {
             bars: vec![],
             peaks: vec![],
             wave: vec![0.0; WAVE_POINTS],
+            env: vec![(0.0, 0.0); ENV_POINTS],
+            seis: vec![0.0; SEIS_POINTS],
+            flip: false,
         }
+    }
+
+    /// Adds one seismograph reading; the sign alternates so the trace zig-zags like a pen.
+    fn push_seis(&mut self, v: f32) {
+        self.flip = !self.flip;
+        let v = v.clamp(0.0, 1.0);
+        self.seis.remove(0);
+        self.seis.push(if self.flip { v } else { -v });
     }
 
     fn ensure(&mut self, n: usize) {
@@ -179,10 +197,26 @@ impl Analyzer {
             for k in 0..WAVE_POINTS {
                 self.wave[k] = (self.samples[base + start + k * 2] * lin).clamp(-1.0, 1.0);
             }
+            // envelope: min/max of each slice of the newest 4096 samples
+            let per = FFT_N / ENV_POINTS;
+            let off = FFT_N - per * ENV_POINTS;
+            for k in 0..ENV_POINTS {
+                let sl = &self.samples[off + k * per..off + (k + 1) * per];
+                let (lo, hi) = sl.iter().fold((0.0f32, 0.0f32), |(a, b), &x| (a.min(x), b.max(x)));
+                self.env[k] = ((lo * lin).clamp(-1.0, 1.0), (hi * lin).clamp(-1.0, 1.0));
+            }
+            // seismograph: one reading per frame, the peak of the samples since the last frame
+            let fresh = ((rate * dt) as usize).clamp(1, FFT_N);
+            let pk = self.samples[FFT_N - fresh..].iter().fold(0.0f32, |a, &x| a.max(x.abs()));
+            self.push_seis(pk * lin);
         } else {
             for w in self.wave.iter_mut() {
                 *w *= 0.85;
             }
+            for e in self.env.iter_mut() {
+                *e = (e.0 * 0.85, e.1 * 0.85);
+            }
+            self.push_seis(0.0);
         }
         self.settle(&target, smooth, dt);
     }
@@ -249,6 +283,13 @@ impl Analyzer {
             let sum: f32 = tones.iter().map(|(f, a)| a * (std::f32::consts::TAU * f * tt).sin()).sum();
             self.wave[k] = (sum * 0.35 * lin).clamp(-1.0, 1.0);
         }
+        let per = WAVE_POINTS as f32 / ENV_POINTS as f32;
+        for k in 0..ENV_POINTS {
+            let w = self.wave[((k as f32 * per) as usize).min(WAVE_POINTS - 1)].abs();
+            self.env[k] = (-w, w);
+        }
+        let pk = self.wave.iter().fold(0.0f32, |a, &x| a.max(x.abs()));
+        self.push_seis(if playing { pk } else { 0.0 });
         self.settle(&target, smooth, dt);
     }
 }

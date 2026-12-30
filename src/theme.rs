@@ -45,13 +45,15 @@ pub struct Scheme {
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
-    /// big sheets: sidebar, content pages
+    /// big sheets: content pages
     Panel,
     /// cards and dialogs
     #[allow(dead_code)]
     Card,
     /// the floating player (stronger lens)
     Bar,
+    /// the nav rail (clear liquid glass)
+    Rail,
 }
 
 impl Scheme {
@@ -107,6 +109,8 @@ impl Scheme {
             Kind::Panel => (1.5, 0.35, 1.0, GlassStyle::panel()),
             Kind::Card => (1.0, 1.0, 1.0, GlassStyle::regular()),
             Kind::Bar => (0.7, 1.35, 1.4, GlassStyle::clear()),
+            // the nav rail: clear glass that bends what's behind it, with a bright rim
+            Kind::Rail => (0.55, 1.6, 1.7, GlassStyle::clear()),
         };
         GlassStyle {
             corner_radius: self.r(radius),

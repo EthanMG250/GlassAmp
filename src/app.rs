@@ -1446,9 +1446,15 @@ impl eframe::App for App {
                 self.theme_changed_at = None;
             }
         }
-        // ~60 fps while something is animating (visualizer / MIDI roll), ~30 fps otherwise
-        let animating = self.viz_wanted() || (self.score.is_some() && self.page == Page::Now && !self.mini);
-        ctx.request_repaint_after(Duration::from_millis(if animating { 16 } else { 33 }));
+        // visualizer at its chosen frame rate, MIDI roll at ~60 fps, ~30 fps otherwise
+        let ms = if self.viz_wanted() {
+            1000.0 / self.cfg.viz_fps.clamp(24, 120) as f64
+        } else if self.score.is_some() && self.page == Page::Now && !self.mini {
+            1000.0 / 60.0
+        } else {
+            1000.0 / 30.0
+        };
+        ctx.request_repaint_after(Duration::from_micros((ms * 1000.0) as u64));
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
