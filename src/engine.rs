@@ -33,10 +33,16 @@ const NONE: u64 = u64::MAX;
 enum Dec {
     Sym(Box<dyn Decoder>),
     Opus { dec: OpusDecoder, ch: usize },
+    /// ANCLE `.ancl`: container read in Rust, packets decoded by libancle (see ancle.rs).
+    #[cfg(not(target_os = "android"))]
+    Ancl(crate::ancle::AnclDecoder),
+    /// ANLE `.anne`: decoded by the `anle` tool through a pipe (see anle.rs).
+    #[cfg(not(target_os = "android"))]
+    Anne(crate::anle::AnneDecoder),
 }
 
 struct Core {
-    format: Box<dyn FormatReader>,
+    format: Option<Box<dyn FormatReader>>, // None for formats Symphonia doesn't demux (.ancl)
     dec: Dec,
     track_id: u32,
     time_base: Option<TimeBase>,
@@ -56,7 +62,42 @@ fn new_opus(ch: usize) -> Result<OpusDecoder, String> {
 }
 
 impl Core {
+    #[cfg(not(target_os = "android"))]
+    fn open_ext(path: &Path) -> Result<Core, String> {
+        let (dec, rate, channels) = if crate::model::ext(path) == "anne" {
+            let d = crate::anle::AnneDecoder::open(path)?;
+            let (r, c) = (d.rate, d.channels);
+            (Dec::Anne(d), r, c)
+        } else {
+            let d = crate::ancle::AnclDecoder::open(path)?;
+            let (r, c) = (d.rate, d.channels);
+            (Dec::Ancl(d), r, c)
+        };
+        let mut core = Core {
+            format: None,
+            dec,
+            track_id: 0,
+            time_base: None,
+            rate,
+            channels,
+            sbuf: None,
+            buf: vec![],
+            idx: 0,
+            skip_frames: 0,
+            base_ms: 0,
+            delivered: 0,
+        };
+        if !core.refill() {
+            return Err("The file contains no decodable audio".into());
+        }
+        Ok(core)
+    }
+
     fn open(path: &Path) -> Result<Core, String> {
+        #[cfg(not(target_os = "android"))]
+        if matches!(crate::model::ext(path).as_str(), "ancl" | "anne") {
+            return Self::open_ext(path);
+        }
         let file = File::open(path).map_err(|e| e.to_string())?;
         // `File` is a seekable MediaSource that knows its byte length => FLAC/Ogg/M4A seeking works.
         let mss = MediaSourceStream::new(Box::new(file), Default::default());
@@ -90,7 +131,7 @@ impl Core {
             (Dec::Sym(d), params.sample_rate.unwrap_or(44_100), params.channels.map_or(2, |c| c.count() as u16), 0)
         };
         let mut core = Core {
-            format,
+            format: Some(format),
             dec,
             track_id,
             time_base: params.time_base,
@@ -113,13 +154,20 @@ impl Core {
     fn refill(&mut self) -> bool {
         self.buf.clear();
         self.idx = 0;
+        #[cfg(not(target_os = "android"))]
+        match &mut self.dec {
+            Dec::Ancl(d) => return guard(|| d.decode_into(&mut self.buf)).unwrap_or(false),
+            Dec::Anne(d) => return guard(|| d.decode_into(&mut self.buf)).unwrap_or(false),
+            _ => {}
+        }
+        let Some(format) = self.format.as_mut() else { return false };
         let mut guard_count = 0;
         loop {
             guard_count += 1;
             if guard_count > 4000 {
                 return false;
             }
-            let pkt = match guard(|| self.format.next_packet()) {
+            let pkt = match guard(|| format.next_packet()) {
                 Some(Ok(p)) => p,
                 _ => return false,
             };
@@ -155,6 +203,8 @@ impl Core {
                         None => return false,
                     }
                 }
+                #[cfg(not(target_os = "android"))]
+                Dec::Ancl(_) | Dec::Anne(_) => unreachable!(),
             };
             if !ok || self.buf.is_empty() {
                 continue;
@@ -173,8 +223,30 @@ impl Core {
     }
 
     fn seek(&mut self, secs: f64) {
+        #[cfg(not(target_os = "android"))]
+        let ext = match &mut self.dec {
+            Dec::Ancl(d) => {
+                let _ = guard(|| d.seek(secs));
+                true
+            }
+            Dec::Anne(d) => {
+                let _ = guard(|| d.seek(secs));
+                true
+            }
+            _ => false,
+        };
+        #[cfg(not(target_os = "android"))]
+        if ext {
+            self.skip_frames = 0;
+            self.buf.clear();
+            self.idx = 0;
+            self.base_ms = (secs.max(0.0) * 1000.0) as u64;
+            self.delivered = 0;
+            return;
+        }
+        let Some(format) = self.format.as_mut() else { return };
         let time = Time::from(secs.max(0.0));
-        let r = guard(|| self.format.seek(SeekMode::Accurate, SeekTo::Time { time, track_id: Some(self.track_id) }));
+        let r = guard(|| format.seek(SeekMode::Accurate, SeekTo::Time { time, track_id: Some(self.track_id) }));
         let Some(Ok(seeked)) = r else { return };
         match &mut self.dec {
             Dec::Sym(d) => d.reset(),
@@ -183,6 +255,8 @@ impl Core {
                     *dec = n;
                 }
             }
+            #[cfg(not(target_os = "android"))]
+            Dec::Ancl(_) | Dec::Anne(_) => {}
         }
         // the demuxer lands on the packet *before* the target: drop the lead-in
         self.skip_frames = 0;
@@ -278,9 +352,42 @@ impl Source for SymSource {
     }
 }
 
+/// Opens the default output device at `rate` Hz and `channels` channels when the device takes
+/// them, so rodio doesn't have to resample. rodio's own converter is linear interpolation, which
+/// adds audible noise and aliasing; PipeWire / PulseAudio / WASAPI resample far better if the
+/// device runs at another rate. Falls back to the device's default format.
+fn open_output(rate: u32, channels: u16) -> Option<(OutputStream, OutputStreamHandle, u32, u16)> {
+    use rodio::cpal::traits::{DeviceTrait, HostTrait};
+    let dev = rodio::cpal::default_host().default_output_device();
+    if let Some(dev) = &dev {
+        if let Ok(cfgs) = dev.supported_output_configs() {
+            let mut fits: Vec<_> = cfgs
+                .filter(|c| c.min_sample_rate().0 <= rate && rate <= c.max_sample_rate().0)
+                .filter(|c| c.channels() == channels || c.channels() == 2)
+                .collect();
+            // exact channel count first, then float output (no extra quantisation)
+            fits.sort_by_key(|c| (c.channels() != channels, c.sample_format() != rodio::cpal::SampleFormat::F32));
+            for c in fits {
+                let ch = c.channels();
+                let cfg = c.with_sample_rate(rodio::cpal::SampleRate(rate));
+                if let Ok((st, h)) = OutputStream::try_from_device_config(dev, cfg) {
+                    return Some((st, h, rate, ch));
+                }
+            }
+        }
+    }
+    let (st, h) = OutputStream::try_default().ok()?;
+    let (r, c) = dev
+        .and_then(|d| d.default_output_config().ok())
+        .map_or((0, 0), |c| (c.sample_rate().0, c.channels()));
+    Some((st, h, r, c))
+}
+
 pub struct Engine {
     _stream: OutputStream,
     handle: OutputStreamHandle,
+    out_rate: u32,
+    out_channels: u16,
     sink: Option<Sink>,
     pos_ms: Arc<AtomicU64>,
     seek_ms: Arc<AtomicU64>,
@@ -290,10 +397,12 @@ pub struct Engine {
 
 impl Engine {
     pub fn new() -> Option<Self> {
-        let (stream, handle) = OutputStream::try_default().ok()?;
+        let (stream, handle, out_rate, out_channels) = open_output(48_000, 2)?;
         Some(Self {
             _stream: stream,
             handle,
+            out_rate,
+            out_channels,
             sink: None,
             pos_ms: Arc::new(AtomicU64::new(0)),
             seek_ms: Arc::new(AtomicU64::new(NONE)),
@@ -307,6 +416,16 @@ impl Engine {
         let seek = Arc::new(AtomicU64::new(NONE));
         let src = guard(|| SymSource::open(path, pos.clone(), seek.clone(), self.eq.clone(), self.tap.clone()))
             .ok_or_else(|| "The decoder crashed on this file, skipped".to_string())??;
+        // Follow the file's sample rate so nothing is resampled inside GlassAmp.
+        let (rate, ch) = (src.core.rate, src.core.channels);
+        if rate != self.out_rate || (ch != self.out_channels && ch <= 2) {
+            if let Some((st, h, r, c)) = open_output(rate, ch.max(1)) {
+                self._stream = st;
+                self.handle = h;
+                self.out_rate = r;
+                self.out_channels = c;
+            }
+        }
         let sink = Sink::try_new(&self.handle).map_err(|e| e.to_string())?;
         sink.set_volume(vol);
         sink.append(src);

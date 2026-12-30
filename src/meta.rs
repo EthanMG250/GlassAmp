@@ -14,6 +14,7 @@ pub fn probe(path: &Path, id: u64) -> Track {
     let mut t = Track {
         id,
         path: path.to_path_buf(),
+        stamp: crate::model::file_stamp(path),
         ..Default::default()
     };
     if is_midi(path) {
@@ -23,6 +24,29 @@ pub fn probe(path: &Path, id: u64) -> Track {
             t.duration_secs = sc.length;
         }
         return t;
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let e = crate::model::ext(path);
+        if e == "ancl" || e == "anne" {
+            // the header gives the length; tags (title, artist, ...) are in the file's tag chunk, if it has one
+            t.duration_secs = if e == "ancl" {
+                crate::ancle::probe(path).map(|h| h.duration_secs())
+            } else {
+                crate::anle::probe(path).map(|h| h.duration_secs())
+            }
+            .unwrap_or(0.0);
+            if let Some(tg) = crate::avtags::read(path) {
+                let g = |k: &str| tg.get(k).map(|v| v.to_string());
+                t.title = g("title");
+                t.artist = g("artist").or_else(|| g("album_artist"));
+                t.album = g("album");
+                t.genre = g("genre");
+                t.year = tg.get("date").or_else(|| tg.get("year")).and_then(crate::avtags::year);
+                t.track_no = tg.get("track").and_then(crate::avtags::number);
+            }
+            return t;
+        }
     }
     if let Some(Ok(tf)) = guard(|| lofty::read_from_path(path)) {
         t.duration_secs = tf.properties().duration().as_secs_f64();
@@ -42,6 +66,10 @@ pub fn cover(path: &Path) -> Option<Vec<u8>> {
     if is_midi(path) {
         return None;
     }
+    #[cfg(not(target_os = "android"))]
+    if matches!(crate::model::ext(path).as_str(), "ancl" | "anne") {
+        return crate::avtags::read(path)?.cover().map(|c| c.to_vec());
+    }
     let tf = guard(|| lofty::read_from_path(path))?.ok()?;
     let tag = tf.primary_tag().or_else(|| tf.first_tag())?;
     tag.pictures().first().map(|p| p.data().to_vec())
@@ -60,6 +88,17 @@ pub struct Edit {
 pub fn write(path: &Path, e: &Edit) -> Result<(), String> {
     if is_midi(path) {
         return Err("MIDI files have no tag block".into());
+    }
+    #[cfg(not(target_os = "android"))]
+    if matches!(crate::model::ext(path).as_str(), "ancl" | "anne") {
+        let mut tg = crate::avtags::read(path).unwrap_or_default();
+        tg.set("title", &e.title);
+        tg.set("artist", &e.artist);
+        tg.set("album", &e.album);
+        tg.set("genre", &e.genre);
+        tg.set("date", &e.year.map(|y| y.to_string()).unwrap_or_default());
+        tg.set("track", &e.track.map(|n| n.to_string()).unwrap_or_default());
+        return crate::avtags::write(path, &tg);
     }
     let mut tf = guard(|| lofty::read_from_path(path)).ok_or_else(|| "tag reader crashed".to_string())?.map_err(|x| x.to_string())?;
     if tf.primary_tag().is_none() {

@@ -78,12 +78,36 @@ After installing, `glassamp` is in your app menu. You can also open files with i
 * **Graphics:** needs a Vulkan driver (`vulkan-radeon`, `vulkan-intel` or `nvidia-utils`).
 * **Discord / Spotify / Cider** are found automatically (Discord via its IPC socket, including the Flatpak and Snap ones).
 * The window is borderless; drag the title bar to move it and any edge or corner to resize.
+* **X11** sessions also need `libxkbcommon-x11` (the pacman packages depend on it; Wayland doesn't use it).
+* Your library, themes and presets live in `~/.config/GlassAmp` (`%APPDATA%\GlassAmp` on Windows), and so does `crash.log`.
+
+### ANCLE (`.ancl`) playback
+GlassAmp plays ANCLE files through **libancle**, which it loads when it starts, so GlassAmp itself builds and runs without it. Build and install libancle from the VMF1/ANCLE sources, for example into your home folder:
+
+```bash
+cmake -S ancle -B ancle/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DANCLE_BUILD_TESTS=OFF
+ninja -C ancle/build
+cmake --install ancle/build --prefix ~/.local
+```
+
+GlassAmp looks for it in `$ANCLE_LIB` (a full path), the normal library path, `~/.local/lib`, `/usr/local/lib` and `/usr/lib`. **Settings → Library** shows whether it was found. Seeking works. Tags and cover art in `.ancl` and `.anne` files (written by `ancle`/`anle` from the source file, or with `ancle tag`) show in the library and the player, and **Edit metadata** changes them in place without touching the audio. Files without tags show their file name.
+
+### ANLE (`.anne`) playback
+Lossless and nearly lossless `.anne` files play through the `anle` decoder tool, which GlassAmp runs in the background. Build and install it from the same sources:
+
+```bash
+cmake -S anle -B anle/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+ninja -C anle/build
+cmake --install anle/build --prefix ~/.local
+```
+
+GlassAmp looks for it in `$ANLE_BIN` (a full path), your `PATH`, next to `glassamp`, `~/.local/bin`, `/usr/local/bin` and `/usr/bin`. Seeking works, and **Settings → Library** shows whether it was found.
 
 ## 🎧 Supported formats
 
 | Kind | Formats |
 |---|---|
-| Audio | MP3 · FLAC · OGG Vorbis · **Opus** (`.opus` and Opus-in-Ogg, mono/stereo) · WAV · AIFF · M4A / AAC / ALAC |
+| Audio | MP3 · FLAC · OGG Vorbis · **Opus** (`.opus` and Opus-in-Ogg, mono/stereo) · WAV · AIFF · M4A / AAC / ALAC · **ANCLE** (`.ancl`, needs libancle) · **ANLE** (`.anne`, lossless, needs the `anle` tool); see below |
 | MIDI | `.mid` · `.midi` · `.kar` (played through the built-in *Microsoft GS Wavetable Synth*) |
 | Playlists | Windows Media Player `.wpl` · `.m3u` · `.m3u8` |
 | Seeking | Works on every audio format above, including FLAC and Ogg |

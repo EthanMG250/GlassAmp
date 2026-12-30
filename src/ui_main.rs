@@ -31,7 +31,7 @@ impl App {
         let brand = self.brand();
         let logo = self.logo.clone();
         let ctx = ui.ctx().clone();
-        Panel::top("title").exact_size(tb.height.max(28.0)).frame(Frame::NONE).show(ui, |ui| {
+        Panel::top("title").exact_size(tb.height.max(28.0)).show_separator_line(false).frame(Frame::NONE).show(ui, |ui| {
             let rect = ui.max_rect();
             if tb.bg[3] > 0 {
                 let r = tb.rounding.round().clamp(0.0, 80.0) as u8;
@@ -171,9 +171,10 @@ impl App {
         Panel::left("nav")
             .exact_size(wnav + 12.0)
             .resizable(false)
+            .show_separator_line(false)
             .frame(Frame::new().inner_margin(Margin { left: 12, right: 0, top: 2, bottom: 12 }))
             .show(ui, |ui| {
-                theme::surface(ui, &s, Kind::Panel, 28.0, 6, |ui| {
+                theme::surface(ui, &s, Kind::Rail, 28.0, 6, |ui| {
                     ui.set_min_size(ui.available_size());
                     let mut items = vec![(Page::Now, Ic::Now, "Now"), (Page::Songs, Ic::Songs, "Songs"), (Page::Playlists, Ic::Playlist, "Playlists"), (Page::Albums, Ic::Album, "Albums"), (Page::Eq, Ic::Eq, "EQ")];
                     if self.sp.client.is_some() {
@@ -203,6 +204,7 @@ impl App {
         Panel::bottom("player")
             .exact_size(s.player_h + 12.0)
             .resizable(false)
+            .show_separator_line(false)
             .frame(Frame::new().inner_margin(Margin { left: 12, right: 12, top: 0, bottom: 12 }))
             .show(ui, |ui| {
                 theme::surface(ui, &s, Kind::Bar, 32.0, 14, |ui| {
@@ -223,6 +225,12 @@ impl App {
                         self.draw_cover(ui, (h - 4.0).min(80.0), 18.0);
                         ui.vertical(|ui| {
                             ui.set_max_width((wl - 100.0).max(40.0));
+                            // centre the text block on the cover instead of hanging from the top
+                            let block = match &disp {
+                                Some(d) if d.sub.is_some() => 20.0 + 4.0 + 17.0,
+                                _ => 20.0,
+                            };
+                            ui.add_space(((h - block) / 2.0 - 2.0).max(0.0));
                             match &disp {
                                 Some(d) => {
                                     ui.add(egui::Label::new(RichText::new(&d.title).size(16.0).strong().color(s.on_surface)).wrap_mode(egui::TextWrapMode::Truncate));
@@ -239,7 +247,8 @@ impl App {
 
                     region(ui, center, Layout::top_down(Align::Min), |ui| {
                         ui.horizontal(|ui| {
-                            ui.add_space(((wc - 268.0) / 2.0).max(0.0));
+                            let buttons = 38.0 + 42.0 + 52.0 + 42.0 + 38.0 + 4.0 * ui.spacing().item_spacing.x;
+                            ui.add_space(((wc - buttons) / 2.0).max(0.0));
                             let on = |b: bool| if b { s.primary } else { s.on_surface_var };
                             if w::icon_button(ui, &self.icons, &s, Ic::Shuffle, 38.0, None, on(self.shuffle)).clicked() {
                                 acts.push(Act::Shuffle);
@@ -264,9 +273,19 @@ impl App {
                             }
                         });
                         let (pos, dur) = disp.as_ref().map_or((0.0, 0.0), |d| (self.seek_drag.unwrap_or(d.pos), d.dur));
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(fmt_time(pos)).size(12.5).color(s.on_surface_var));
-                            let sw = (ui.available_width() - 50.0).max(60.0);
+                        // time | seek bar | time, all on one centre line, with fixed-width time labels so the
+                        // bar sits exactly under the buttons
+                        let row_w = ui.available_width();
+                        ui.allocate_ui_with_layout(vec2(row_w, 24.0), Layout::left_to_right(Align::Center), |ui| {
+                            let gap = ui.spacing().item_spacing.x;
+                            let tw = 44.0;
+                            let time = |ui: &mut Ui, t: f64, align: Align| {
+                                ui.allocate_ui_with_layout(vec2(tw, 24.0), Layout::left_to_right(Align::Center).with_main_align(align).with_main_justify(true), |ui| {
+                                    ui.label(RichText::new(fmt_time(t)).size(12.5).color(s.on_surface_var));
+                                });
+                            };
+                            time(ui, pos, Align::Max);
+                            let sw = (row_w - 2.0 * tw - 2.0 * gap).max(60.0);
                             let frac = if dur > 0.0 { (pos / dur) as f32 } else { 0.0 };
                             if let Some((f, fin)) = w::slider(ui, &s, frac, sw) {
                                 if dur > 0.0 {
@@ -278,7 +297,7 @@ impl App {
                                     }
                                 }
                             }
-                            ui.label(RichText::new(fmt_time(dur)).size(12.5).color(s.on_surface_var));
+                            time(ui, dur, Align::Min);
                         });
                     });
 
@@ -617,11 +636,23 @@ impl App {
                             self.cfg.save();
                         }
                     }
+                    if w::pill_button(ui, &self.icons, &s, Some(Ic::Close), "Hide", false).clicked() {
+                        self.cfg.viz_now = false;
+                        self.cfg.save();
+                    }
                 });
                 let size = ui.available_size();
                 let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
                 ui.painter().rect_filled(rect, cr(24.0), Color32::from_black_alpha(70));
                 self.draw_viz(ui, rect.shrink(14.0), self.cfg.viz_style, 1.0);
+            } else if self.mode == Mode::Local && !is_midi {
+                // visualizers are off by default; offer them right here instead of only in Settings
+                ui.add_space(10.0);
+                if w::pill_button(ui, &self.icons, &s, Some(Ic::Eq), "Show visualizer", false).clicked() {
+                    self.cfg.viz_enabled = true;
+                    self.cfg.viz_now = true;
+                    self.cfg.save();
+                }
             } else if self.cfg.viz_enabled && self.mode != Mode::Local {
                 ui.add_space(8.0);
                 ui.label(RichText::new("Visualizers need a local audio file: Spotify and Cider audio can't be tapped.").size(13.0).color(s.on_surface_var));
@@ -830,7 +861,23 @@ impl App {
                 ui.label(RichText::new("Library").size(18.0).strong().color(s.primary));
                 ui.label(format!("{} tracks · {} playlists · {} albums", self.lib.tracks.len(), self.lib.playlists.len(), self.lib.albums.len()));
                 ui.label(RichText::new(format!("Data folder: {}", crate::model::data_dir().display())).color(s.on_surface_var));
-                ui.label(RichText::new("Formats: MP3, FLAC, OGG, Opus, WAV, M4A/AAC, AIFF, MIDI").color(s.on_surface_var));
+                ui.label(RichText::new("Formats: MP3, FLAC, OGG, Opus, WAV, M4A/AAC, AIFF, ANCLE (.ancl), ANLE (.anne), MIDI").color(s.on_surface_var));
+                #[cfg(not(target_os = "android"))]
+                ui.label(
+                    RichText::new(match crate::ancle::status() {
+                        Ok(v) => format!("ANCLE: libancle {v} loaded"),
+                        Err(e) => format!("ANCLE: {e}"),
+                    })
+                    .color(s.on_surface_var),
+                );
+                #[cfg(not(target_os = "android"))]
+                ui.label(
+                    RichText::new(match crate::anle::status() {
+                        Ok(p) => format!("ANLE: decoder {p}"),
+                        Err(e) => format!("ANLE: {e}"),
+                    })
+                    .color(s.on_surface_var),
+                );
                 ui.label(RichText::new(format!("Equalizer presets (.gaeq): {}", crate::eq::eq_dir().display())).color(s.on_surface_var));
                 ui.add_space(14.0);
                 ui.label(RichText::new("Shortcuts").size(18.0).strong().color(s.primary));
@@ -926,8 +973,9 @@ impl App {
         if let Some(m) = self.menu.clone() {
             let mut close = false;
             let area = egui::Area::new(Id::new("row_menu")).order(egui::Order::Foreground).fixed_pos(m.pos).show(ctx, |ui| {
-                theme::surface(ui, &s, Kind::Card, 22.0, 8, |ui| {
+                theme::surface(ui, &s, Kind::Bar, 22.0, 8, |ui| {
                     ui.set_min_width(240.0);
+                    ui.set_max_width(260.0);
                     ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
                     if w::menu_item(ui, &self.icons, &s, Ic::Play, "Play", false).clicked() {
                         acts.push(Act::Play(vec![m.track], 0));
@@ -941,7 +989,7 @@ impl App {
                         w::menu_heading(ui, &s, head);
                         let list = self.lib.collections(album);
                         if list.is_empty() {
-                            ui.label(RichText::new("None yet, create one first").size(12.5).color(s.on_surface_var));
+                            w::menu_note(ui, &s, "None yet, create one first");
                         }
                         for c in list {
                             if w::menu_item(ui, &self.icons, &s, Ic::Plus, &c.name, false).clicked() {

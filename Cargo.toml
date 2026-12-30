@@ -9,6 +9,9 @@ readme = "README.md"
 keywords = ["music-player", "egui", "liquid-glass", "equalizer", "midi"]
 categories = ["multimedia::audio", "gui"]
 build = "build.rs"
+# makepkg's work folders (packaging/arch/local builds in place): keep them out of cargo's file scan,
+# otherwise a pkg/ folder it can't read breaks the build ("failed to determine package fingerprint").
+exclude = ["packaging/arch/**/src/", "packaging/arch/**/pkg/", "packaging/arch/**/*.pkg.tar.*"]
 
 [lib]
 name = "glassamp"
@@ -51,6 +54,11 @@ midir = "0.10"
 rfd = "0.15"
 open = "5"
 sysinfo = "0.32"
+libloading = "0.8" # loads libancle at run time for .ancl playback
+
+# Media keys / playerctl on Linux (MPRIS over D-Bus, pure Rust: no libdbus needed)
+[target.'cfg(target_os = "linux")'.dependencies]
+souvlaki = { version = "0.9", default-features = false, features = ["use_zbus"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 eframe = { version = "0.35", default-features = false, features = ["android-native-activity"] }

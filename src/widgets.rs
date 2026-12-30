@@ -61,8 +61,8 @@ pub fn nav_item(ui: &mut Ui, icons: &Icons, s: &Scheme, ic: Ic, label: &str, sel
         p.rect_filled(pill, s.cr(16.0), s.ink(26));
     }
     let fg = if sel { s.on_secondary_container } else { s.on_surface_var };
-    icons.paint(p, ic, pill.center(), 20.0, fg);
-    p.text(pos2(rect.center().x, rect.top() + 45.0), Align2::CENTER_CENTER, label, FontId::proportional(12.0), fg);
+    icons.paint(p, ic, pill.center(), 22.0, fg);
+    p.text(pos2(rect.center().x, rect.top() + 45.0), Align2::CENTER_CENTER, label, FontId::proportional(12.5), fg);
     r.on_hover_cursor(CursorIcon::PointingHand)
 }
 
@@ -133,9 +133,22 @@ pub fn menu_item(ui: &mut Ui, icons: &Icons, s: &Scheme, ic: Ic, label: &str, da
     r.on_hover_cursor(CursorIcon::PointingHand)
 }
 
+/// A small section title in a menu, lined up with the items' icons.
 pub fn menu_heading(ui: &mut Ui, s: &Scheme, text: &str) {
-    ui.add_space(4.0);
-    ui.label(egui::RichText::new(text).size(12.0).color(s.on_surface_var));
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.add_space(10.0);
+        ui.label(egui::RichText::new(text).size(12.0).color(s.on_surface_var));
+    });
+}
+
+/// Grey text in a menu, lined up with the items' labels.
+pub fn menu_note(ui: &mut Ui, s: &Scheme, text: &str) {
+    ui.horizontal(|ui| {
+        ui.add_space(38.0);
+        ui.label(egui::RichText::new(text).size(12.5).color(s.on_surface_var));
+    });
+    ui.add_space(2.0);
 }
 
 /// Vertical dB slider for the equalizer. Double-click resets to 0. Returns the new value.

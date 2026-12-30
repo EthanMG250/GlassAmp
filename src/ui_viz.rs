@@ -1,11 +1,12 @@
-//! Visualizers: six styles (bars, mirror, glass bars, wave, radial, glass orb), update loop and settings.
+//! Visualizers: nine styles (bars, mirror, glass bars, wave, radial, glass orb, blocks, waveform, seismograph), update loop and settings.
 use crate::app::*;
 use crate::theme::{cr, hsl, Scheme};
 use crate::widgets as w;
 use egui::{pos2, vec2, Color32, ComboBox, Context, Rect, RichText, Sense, Slider, Stroke, StrokeKind, Ui};
 use std::sync::atomic::Ordering::Relaxed;
 
-pub const STYLES: [&str; 6] = ["Bars", "Mirror", "Glass bars", "Wave", "Radial", "Glass orb"];
+pub const STYLES: [&str; 9] = ["Bars", "Mirror", "Glass bars", "Wave", "Radial", "Glass orb", "Blocks", "Waveform", "Seismograph"];
+pub const FPS: [u16; 7] = [24, 30, 50, 60, 72, 90, 120];
 pub const COLORS: [&str; 4] = ["Accent", "Rainbow", "Sunset", "Ocean"];
 
 fn mixc(a: Color32, b: Color32, t: f32) -> Color32 {
@@ -167,6 +168,75 @@ impl App {
                     p.line_segment([from, to], Stroke::new(width, alpha(tone(mode, m, &s), a(230.0))));
                 }
             }
+            6 => {
+                // LED blocks: each bar is a stack of cells, peak cell held on top
+                let gap = (w / nf * 0.22).max(1.0);
+                let bw = ((w - gap * (nf - 1.0)) / nf).max(1.0);
+                let cell = (bw * 0.55).clamp(3.0, 9.0);
+                let cgap = (cell * 0.35).max(1.0);
+                let rows = ((h + cgap) / (cell + cgap)).floor().max(1.0) as usize;
+                for i in 0..n {
+                    let x = rect.left() + i as f32 * (bw + gap);
+                    let lit = (v.bars[i] * rows as f32).round() as usize;
+                    let c = tone(mode, i as f32 / nf, &s);
+                    for r in 0..rows {
+                        let y = rect.bottom() - (r + 1) as f32 * (cell + cgap) + cgap;
+                        let cr_ = Rect::from_min_size(pos2(x, y), vec2(bw, cell));
+                        if r < lit {
+                            let heat = r as f32 / rows as f32;
+                            p.rect_filled(cr_, cr(1.5), alpha(mixc(c, Color32::WHITE, heat * 0.35), a(235.0)));
+                        } else {
+                            p.rect_filled(cr_, cr(1.5), s.ink(a(14.0)));
+                        }
+                    }
+                    if peaks {
+                        let pr = ((v.peaks[i] * rows as f32).round() as usize).min(rows.saturating_sub(1));
+                        if pr >= lit && pr > 0 {
+                            let y = rect.bottom() - (pr + 1) as f32 * (cell + cgap) + cgap;
+                            p.rect_filled(Rect::from_min_size(pos2(x, y), vec2(bw, cell)), cr(1.5), Color32::from_white_alpha(a(190.0)));
+                        }
+                    }
+                }
+            }
+            7 => {
+                // filled min/max waveform of the last few hundred milliseconds
+                let m = v.env.len();
+                if m > 1 {
+                    let cy = rect.center().y;
+                    let amp = h * 0.46;
+                    let step = w / (m - 1) as f32;
+                    for i in 0..m {
+                        let (lo, hi) = v.env[i];
+                        let x = rect.left() + i as f32 * step;
+                        let c = tone(mode, i as f32 / m as f32, &s);
+                        let top = cy - hi.max(0.004) * amp;
+                        let bot = cy - lo.min(-0.004) * amp;
+                        p.line_segment([pos2(x, top), pos2(x, bot)], Stroke::new((step * 0.7).max(1.0), alpha(c, a(200.0))));
+                    }
+                    p.line_segment([pos2(rect.left(), cy), pos2(rect.right(), cy)], Stroke::new(1.0_f32, Color32::from_white_alpha(a(50.0))));
+                }
+            }
+            8 => {
+                // seismograph: scrolling pen trace of loudness, with a faint grid
+                let m = v.seis.len();
+                if m > 1 {
+                    let cy = rect.center().y;
+                    let amp = h * 0.46;
+                    for g in 1..4 {
+                        let y = rect.top() + h * g as f32 / 4.0;
+                        p.line_segment([pos2(rect.left(), y), pos2(rect.right(), y)], Stroke::new(1.0_f32, s.ink(a(16.0))));
+                    }
+                    let pt = |i: usize| pos2(rect.left() + w * i as f32 / (m - 1) as f32, cy - v.seis[i] * amp);
+                    for (width, op) in [(5.0_f32, 40.0_f32), (1.6, 235.0)] {
+                        for i in 0..m - 1 {
+                            let c = tone(mode, i as f32 / m as f32, &s);
+                            p.line_segment([pt(i), pt(i + 1)], Stroke::new(width, alpha(c, a(op))));
+                        }
+                    }
+                    let tip = pt(m - 1);
+                    p.circle_filled(tip, 3.5, Color32::from_white_alpha(a(220.0)));
+                }
+            }
             _ => {
                 // glass orb: three rings answering bass / mids / highs, with specular highlights
                 let c = rect.center();
@@ -213,10 +283,19 @@ impl App {
                     }
                 });
             });
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Frame rate");
+                for f in FPS {
+                    if w::pill_button(ui, &self.icons, s, None, &format!("{f} fps"), self.cfg.viz_fps == f).clicked() {
+                        self.cfg.viz_fps = f;
+                        ch = true;
+                    }
+                }
+            });
             ch |= ui.add(Slider::new(&mut self.cfg.viz_bars, 16..=128).text("Bars")).changed();
             ch |= ui.add(Slider::new(&mut self.cfg.viz_gain, -12.0..=18.0).text("Sensitivity (dB)")).changed();
             ch |= ui.add(Slider::new(&mut self.cfg.viz_smooth, 0.0..=1.0).text("Smoothness")).changed();
-            ch |= ui.checkbox(&mut self.cfg.viz_peaks, "Peak caps (Bars, Glass bars)").changed();
+            ch |= ui.checkbox(&mut self.cfg.viz_peaks, "Peak caps (Bars, Glass bars, Blocks)").changed();
             ui.label("Show it:");
             ch |= ui.checkbox(&mut self.cfg.viz_now, "on the Now playing page").changed();
             ch |= ui.checkbox(&mut self.cfg.viz_player_bar, "behind the player bar").changed();

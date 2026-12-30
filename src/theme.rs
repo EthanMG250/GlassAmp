@@ -45,12 +45,15 @@ pub struct Scheme {
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
-    /// big sheets: sidebar, content pages
+    /// big sheets: content pages
     Panel,
     /// cards and dialogs
+    #[allow(dead_code)]
     Card,
     /// the floating player (stronger lens)
     Bar,
+    /// the nav rail (clear liquid glass)
+    Rail,
 }
 
 impl Scheme {
@@ -106,6 +109,8 @@ impl Scheme {
             Kind::Panel => (1.5, 0.35, 1.0, GlassStyle::panel()),
             Kind::Card => (1.0, 1.0, 1.0, GlassStyle::regular()),
             Kind::Bar => (0.7, 1.35, 1.4, GlassStyle::clear()),
+            // the nav rail: clear glass that bends what's behind it, with a bright rim
+            Kind::Rail => (0.55, 1.6, 1.7, GlassStyle::clear()),
         };
         GlassStyle {
             corner_radius: self.r(radius),
@@ -182,6 +187,30 @@ fn valid_font(bytes: &[u8]) -> bool {
     ab_glyph::FontRef::try_from_slice(bytes).is_ok()
 }
 
+/// Asks fontconfig for a UI font: the first of Segoe UI, Inter or SF Pro Text that is really installed
+/// (fc-match substitutes silently, so the family it returns is checked), else whatever "sans-serif" is.
+#[cfg(target_os = "linux")]
+fn linux_ui_font() -> Option<(String, u32)> {
+    let ask = |pattern: &str| -> Option<(String, String, u32)> {
+        let out = std::process::Command::new("fc-match").args(["-f", "%{family}\n%{file}\n%{index}", pattern]).output().ok()?;
+        let txt = String::from_utf8_lossy(&out.stdout).into_owned();
+        let mut it = txt.lines();
+        let family = it.next()?.to_string();
+        let file = it.next()?.to_string();
+        // fontconfig puts a variable font's named instance in the high 16 bits; the face is the low 16
+        let index = it.next().and_then(|i| i.trim().parse::<u32>().ok()).unwrap_or(0) & 0xFFFF;
+        (!file.is_empty()).then_some((family, file, index))
+    };
+    for want in ["Segoe UI", "Inter", "SF Pro Text"] {
+        if let Some((fam, file, idx)) = ask(&format!("{want}:style=Regular")) {
+            if fam.split(',').any(|f| f.trim().eq_ignore_ascii_case(want)) {
+                return Some((file, idx));
+            }
+        }
+    }
+    ask("sans-serif:style=Regular").map(|(_, f, i)| (f, i))
+}
+
 pub fn install_fonts(ctx: &Context, ui_font: &Option<String>, title_font: &Option<String>) {
     let mut fonts = FontDefinitions::default();
     let add = |fonts: &mut FontDefinitions, key: &str, path: &str, front: bool| -> bool {
@@ -205,6 +234,19 @@ pub fn install_fonts(ctx: &Context, ui_font: &Option<String>, title_font: &Optio
             add(&mut fonts, k, p, false);
         }
     } else {
+        // Linux: the closest thing to Segoe UI that is installed (Segoe UI itself, Inter, SF Pro), else the
+        // desktop's own sans-serif, found with fontconfig. egui's bundled Ubuntu Light stays as the last fallback.
+        #[cfg(target_os = "linux")]
+        if let Some((path, index)) = linux_ui_font() {
+            if let Ok(bytes) = std::fs::read(&path) {
+                if ab_glyph::FontRef::try_from_slice_and_index(&bytes, index).is_ok() {
+                    let mut fd = FontData::from_owned(bytes);
+                    fd.index = index;
+                    fonts.font_data.insert("system_ui".into(), Arc::new(fd));
+                    fonts.families.entry(FontFamily::Proportional).or_default().insert(0, "system_ui".into());
+                }
+            }
+        }
         for (k, p) in [
             ("droid", "/system/fonts/DroidSansFallback.ttf"),
             ("noto", "/usr/share/fonts/noto/NotoSans-Regular.ttf"),
@@ -246,6 +288,9 @@ pub fn apply(ctx: &Context, s: &Scheme) {
     v.window_corner_radius = s.cr(24.0);
     v.window_stroke = Stroke::new(1.0_f32, s.ink(40));
     v.override_text_color = Some(s.on_surface);
+    // text fields: a soft glass well, not egui's solid black/white box
+    v.text_edit_bg_color = Some(s.ink(22));
+    v.extreme_bg_color = s.ink(30);
     v.selection.bg_fill = s.container;
     v.selection.stroke = Stroke::new(1.0_f32, s.primary);
     let r = s.cr(14.0);

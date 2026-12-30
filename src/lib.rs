@@ -1,3 +1,9 @@
+#[cfg(not(target_os = "android"))]
+mod ancle;
+#[cfg(not(target_os = "android"))]
+mod anle;
+#[cfg(not(target_os = "android"))]
+mod avtags;
 mod app;
 mod cider;
 mod discord;
@@ -7,6 +13,8 @@ mod icons;
 mod meta;
 mod midi;
 mod model;
+#[cfg(target_os = "linux")]
+mod mpris;
 mod platform;
 mod playlist_io;
 mod skin;
