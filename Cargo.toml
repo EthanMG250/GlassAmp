@@ -56,6 +56,10 @@ open = "5"
 sysinfo = "0.32"
 libloading = "0.8" # loads libancle at run time for .ancl playback
 
+# Media keys / playerctl on Linux (MPRIS over D-Bus, pure Rust: no libdbus needed)
+[target.'cfg(target_os = "linux")'.dependencies]
+souvlaki = { version = "0.9", default-features = false, features = ["use_zbus"] }
+
 [target.'cfg(target_os = "android")'.dependencies]
 eframe = { version = "0.35", default-features = false, features = ["android-native-activity"] }
 winit = { version = "0.30", features = ["android-native-activity"] }

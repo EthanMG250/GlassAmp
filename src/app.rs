@@ -194,6 +194,9 @@ pub struct App {
     pub dc_last: Option<(u8, u64, bool, i64, bool)>,
     pub dc_last_at: Instant,
     pub dc_covers: HashMap<u64, Option<String>>,
+    // media keys / playerctl
+    #[cfg(target_os = "linux")]
+    pub mpris: Option<crate::mpris::Mpris>,
 }
 
 mod egui_wgpu_alias {
@@ -269,6 +272,8 @@ impl App {
             sp: SpotifyUi::default(),
             cider: cider_ui,
             startup_files,
+            #[cfg(target_os = "linux")]
+            mpris: crate::mpris::Mpris::new(ctx),
             viz: Analyzer::new(),
             mini: false,
             normal_size: None,
@@ -504,6 +509,52 @@ impl App {
                 }
             }
         }
+    }
+
+    /// What MPRIS (media keys, playerctl) should show: title, artist, album and the play state.
+    #[cfg(target_os = "linux")]
+    fn mpris_now(&self) -> Option<(String, Option<String>, Option<String>, Display)> {
+        let d = self.display()?;
+        let (artist, album) = match (self.mode, self.current.and_then(|id| self.lib.get(id))) {
+            (Mode::Local, Some(t)) => (t.artist.clone(), t.album.clone()),
+            _ => (d.sub.clone(), None),
+        };
+        Some((d.title.clone(), artist, album, d))
+    }
+
+    #[cfg(target_os = "linux")]
+    fn sync_mpris(&mut self, ctx: &Context) {
+        let Some(mut m) = self.mpris.take() else { return };
+        let n = self.mpris_now();
+        let view = |n: &Option<(String, Option<String>, Option<String>, Display)>| {
+            n.as_ref().map(|(t, ar, al, d)| (t.clone(), ar.clone(), al.clone(), d.pos, d.dur, d.playing))
+        };
+        let v = view(&n);
+        let now = v.as_ref().map(|(t, ar, al, pos, dur, playing)| crate::mpris::Now {
+            title: t,
+            artist: ar.as_deref(),
+            album: al.as_deref(),
+            pos: *pos,
+            dur: *dur,
+            playing: *playing,
+        });
+        let acts = m.actions(now.as_ref());
+        let acted = !acts.is_empty();
+        for a in acts {
+            self.apply(ctx, a);
+        }
+        let n = if acted { self.mpris_now() } else { n };
+        let v = view(&n);
+        let now = v.as_ref().map(|(t, ar, al, pos, dur, playing)| crate::mpris::Now {
+            title: t,
+            artist: ar.as_deref(),
+            album: al.as_deref(),
+            pos: *pos,
+            dur: *dur,
+            playing: *playing,
+        });
+        m.publish(now.as_ref());
+        self.mpris = Some(m);
     }
 
     // ----------------------------------------------------------- playback
@@ -1375,6 +1426,8 @@ impl eframe::App for App {
             self.last_title = name;
         }
         self.sync_presence();
+        #[cfg(target_os = "linux")]
+        self.sync_mpris(ctx);
         self.update_viz(ctx);
         if self.eq_dirty {
             self.push_eq();

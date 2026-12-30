@@ -10,6 +10,12 @@ All notable changes to this project are documented here. Format based on
 - **ANLE (`.anne`) playback**, lossless and nearly lossless, with seeking, through the `anle` decoder tool (GlassAmp runs without it). Settings → Library shows whether it was found.
 - `audio/x-ancle` and `audio/x-anle` MIME types and desktop entry association, so file managers open `.ancl` files with GlassAmp.
 
+- **Media keys and `playerctl` on Linux (MPRIS)**: play/pause, next, previous, seek and volume from keybinds, and the song shows in desktop media widgets.
+
+### Changed
+- The song right-click menu uses the same clear glass as the player bar, has a fixed width, and its section titles line up with the items.
+- Player bar: the title is centred on the cover art, the transport buttons sit exactly over the seek bar, and the times line up with the bar.
+
 ### Fixed
 - Linux: the app crashed at start on X11 when `libxkbcommon-x11` wasn't installed; the pacman packages now depend on it.
 

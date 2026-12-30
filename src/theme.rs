@@ -48,6 +48,7 @@ pub enum Kind {
     /// big sheets: sidebar, content pages
     Panel,
     /// cards and dialogs
+    #[allow(dead_code)]
     Card,
     /// the floating player (stronger lens)
     Bar,
