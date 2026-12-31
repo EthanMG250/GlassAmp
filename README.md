@@ -244,6 +244,7 @@ Ideas, testing &amp; bug reports.
 </td>
 </tr>
 </table>
+and Rayla
 
 Built with [egui](https://github.com/emilk/egui), [egui_glass](https://crates.io/crates/egui_glass), [Symphonia](https://github.com/pdeljanov/Symphonia), [rodio](https://github.com/RustAudio/rodio), [lofty](https://github.com/Serial-ATA/lofty-rs), [midly](https://github.com/negamartin/midly), [midir](https://github.com/Boddlnagg/midir), [rspotify](https://github.com/ramsayleung/rspotify), [opus-decoder](https://crates.io/crates/opus-decoder) and more (see `Cargo.toml`).
 
