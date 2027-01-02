@@ -34,6 +34,7 @@ pub const VERSION_LABEL: &str = "v1.1 release";
 
 pub const LOGO_PNG: &[u8] = include_bytes!("../assets/logo.png");
 pub const ETHAN_PNG: &[u8] = include_bytes!("../assets/ethanmg250.png");
+pub const RAYLA_PNG: &[u8] = include_bytes!("../assets/rayla.png");
 
 #[cfg(not(target_os = "android"))]
 pub fn desktop_main() -> eframe::Result {

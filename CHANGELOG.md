@@ -17,6 +17,11 @@ All notable changes to this project are documented here. Format based on
 - Visualizer **frame rate**: 24, 30, 50, 60, 72, 90 or 120 fps (`Settings → Visualizers → Frame rate`, default 60).
 
 ### Changed
+- **Vector icons**: every icon is an SVG rendered with resvg at the exact pixel size it is drawn at, so icons are sharp at any size and UI scale. The Theme sparkle is redrawn taller.
+- Smoother text: font hinting is off and the dark-mode glyph coverage curve is milder, so text no longer looks blocky.
+- The *Now playing* header: the visualizer's style picker and *Hide* sit at its right, and the title block is centred on the cover.
+- The accent colour follows the cover's main colour (a histogram of its vivid hues) instead of the average of every pixel, which made most covers grey. On Linux the cover is read with mutagen when it is installed, with lofty as the fallback.
+- Credits: Rayla (Linux port, ANCLE and ANLE playback).
 - The nav rail is clear liquid glass, and the panels no longer draw separator lines beside it.
 - Linux uses the system UI font (Segoe UI, Inter or SF Pro if installed, else fontconfig's sans-serif) instead of egui's bundled Ubuntu Light.
 - Icons are mipmapped, so they stay crisp at small sizes; nav icons are a little bigger; text fields use a soft glass fill instead of a solid black box.
