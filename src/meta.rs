@@ -142,7 +142,8 @@ pub fn write(path: &Path, e: &Edit) -> Result<(), String> {
         .map_err(|x| x.to_string())
 }
 
-/// Reads the front cover with mutagen, if python3 and mutagen are installed. The path goes in as an argument
+/// Reads the front cover with mutagen, if python3 and mutagen are installed (system-wide or with pip --user,
+/// so not isolated mode; it runs from / so nothing in the current folder is imported). The path goes in as an argument
 /// (never into the script), the picture comes back on stdout, and a file mutagen hangs on is given up after 3 s.
 #[cfg(target_os = "linux")]
 fn mutagen_cover(path: &Path) -> Option<Vec<u8>> {
@@ -185,12 +186,12 @@ sys.stdout.buffer.write(pics[0][1])
 "#;
     static HAVE: OnceLock<bool> = OnceLock::new();
     let have = *HAVE.get_or_init(|| {
-        Command::new("python3").args(["-I", "-c", "import mutagen"]).stdout(Stdio::null()).stderr(Stdio::null()).status().map_or(false, |s| s.success())
+        Command::new("python3").args(["-c", "import mutagen"]).current_dir("/").stdout(Stdio::null()).stderr(Stdio::null()).status().map_or(false, |s| s.success())
     });
     if !have {
         return None;
     }
-    let mut child = Command::new("python3").args(["-I", "-c", SCRIPT]).arg(path).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let mut child = Command::new("python3").args(["-c", SCRIPT]).arg(path).current_dir("/").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
     let mut out = child.stdout.take()?;
     let reader = std::thread::spawn(move || {
         let mut buf = vec![];
