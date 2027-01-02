@@ -164,6 +164,44 @@ pub fn hsl(h: f32, s: f32, l: f32) -> Color32 {
     Color32::from_rgb(((r + m) * 255.0) as u8, ((g + m) * 255.0) as u8, ((b + m) * 255.0) as u8)
 }
 
+/// The cover's main colour, as a hue: a histogram of the vivid pixels' hues, weighted by how vivid each
+/// one is. (Averaging every pixel turned most covers grey, so the accent never followed them.)
+/// `None` for covers with almost no colour, like black-and-white ones.
+pub fn dominant_hue(img: &image::RgbaImage) -> Option<f32> {
+    let mut bins = [0f32; 36];
+    let mut total = 0f32;
+    let mut n = 0u32;
+    for px in img.pixels().step_by(3) {
+        n += 1;
+        let (r, g, b) = (px[0] as f32 / 255.0, px[1] as f32 / 255.0, px[2] as f32 / 255.0);
+        let mx = r.max(g).max(b);
+        let mn = r.min(g).min(b);
+        let sat = if mx > 0.0 { (mx - mn) / mx } else { 0.0 };
+        if sat < 0.25 || mx < 0.2 {
+            continue;
+        }
+        let Some(h) = hue_of(px[0], px[1], px[2]) else { continue };
+        let w = sat * mx;
+        bins[((h / 10.0) as usize).min(35)] += w;
+        total += w;
+    }
+    // at least a few percent of the picture has to be coloured
+    if n == 0 || total < n as f32 * 0.03 {
+        return None;
+    }
+    // the strongest bin, with its neighbours, so a hue split across two bins still wins
+    let score = |i: usize| bins[(i + 35) % 36] * 0.5 + bins[i] + bins[(i + 1) % 36] * 0.5;
+    let best = (0..36).max_by(|&a, &b| score(a).total_cmp(&score(b)))?;
+    // weighted mean hue inside the winning window
+    let (mut x, mut y) = (0f32, 0f32);
+    for (k, wk) in [((best + 35) % 36, 0.5), (best, 1.0), ((best + 1) % 36, 0.5)] {
+        let a = (k as f32 * 10.0 + 5.0).to_radians();
+        x += a.cos() * bins[k] * wk;
+        y += a.sin() * bins[k] * wk;
+    }
+    Some(y.atan2(x).to_degrees().rem_euclid(360.0))
+}
+
 pub fn hue_of(r: u8, g: u8, b: u8) -> Option<f32> {
     let (r, g, b) = (r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0);
     let mx = r.max(g).max(b);
@@ -288,6 +326,11 @@ pub fn apply(ctx: &Context, s: &Scheme) {
     v.window_corner_radius = s.cr(24.0);
     v.window_stroke = Stroke::new(1.0_f32, s.ink(40));
     v.override_text_color = Some(s.on_surface);
+    // smooth outline rendering: no hinting (it snaps glyph outlines to the pixel grid, which looked blocky),
+    // and a milder coverage curve than egui's dark-mode default, which thickened the edges
+    v.text_options.font_hinting = false;
+    v.text_options.color_transfer_function =
+        if s.light { egui::epaint::FontColorTransferFunction::Off } else { egui::epaint::FontColorTransferFunction::Gamma(0.8) };
     // text fields: a soft glass well, not egui's solid black/white box
     v.text_edit_bg_color = Some(s.ink(22));
     v.extreme_bg_color = s.ink(30);

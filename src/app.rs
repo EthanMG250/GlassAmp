@@ -168,6 +168,7 @@ pub struct App {
     pub icons: Icons,
     pub logo: Option<TextureHandle>,
     pub ethan: Option<TextureHandle>,
+    pub rayla: Option<TextureHandle>,
     // equalizer
     pub eq: EqState,
     pub eq_dirty: bool,
@@ -225,6 +226,11 @@ impl App {
             let i = i.to_rgba8();
             let ci = ColorImage::from_rgba_unmultiplied([i.width() as usize, i.height() as usize], i.as_raw());
             ctx.load_texture("ethan", ci, TextureOptions::LINEAR)
+        });
+        let rayla = image::load_from_memory(crate::RAYLA_PNG).ok().map(|i| {
+            let i = i.to_rgba8();
+            let ci = ColorImage::from_rgba_unmultiplied([i.width() as usize, i.height() as usize], i.as_raw());
+            ctx.load_texture("rayla", ci, TextureOptions::LINEAR)
         });
         let (tx, rx) = mpsc::channel();
         let cider_ui = CiderUi::default();
@@ -286,6 +292,7 @@ impl App {
             icons: Icons::load(ctx),
             logo,
             ethan,
+            rayla,
             eq: eq_state,
             eq_dirty: false,
             eq_changed_at: None,
@@ -329,16 +336,7 @@ impl App {
             if let Some(Ok(img)) = guard(|| image::load_from_memory(&b)) {
                 let th = img.thumbnail(256, 256).to_rgba8();
                 let (w, h) = (th.width() as usize, th.height() as usize);
-                let (mut r, mut g, mut bl, mut n) = (0u64, 0u64, 0u64, 0u64);
-                for px in th.pixels().step_by(7) {
-                    r += px[0] as u64;
-                    g += px[1] as u64;
-                    bl += px[2] as u64;
-                    n += 1;
-                }
-                if n > 0 {
-                    hue = theme::hue_of((r / n) as u8, (g / n) as u8, (bl / n) as u8);
-                }
+                hue = theme::dominant_hue(&th);
                 let ci = ColorImage::from_rgba_unmultiplied([w, h], th.as_raw());
                 self.cover = Some(ctx.load_texture("cover", ci, TextureOptions::LINEAR));
                 self.cover_img = Some(th);

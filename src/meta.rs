@@ -70,6 +70,12 @@ pub fn cover(path: &Path) -> Option<Vec<u8>> {
     if matches!(crate::model::ext(path).as_str(), "ancl" | "anne") {
         return crate::avtags::read(path)?.cover().map(|c| c.to_vec());
     }
+    // Linux: mutagen (Python) reads cover art from more files than lofty does, so the accent colour can follow
+    // it; lofty is still the fallback when mutagen isn't installed or finds nothing
+    #[cfg(target_os = "linux")]
+    if let Some(c) = mutagen_cover(path) {
+        return Some(c);
+    }
     let tf = guard(|| lofty::read_from_path(path))?.ok()?;
     let tag = tf.primary_tag().or_else(|| tf.first_tag())?;
     tag.pictures().first().map(|p| p.data().to_vec())
@@ -134,4 +140,77 @@ pub fn write(path: &Path, e: &Edit) -> Result<(), String> {
     guard(|| tf.save_to_path(path, WriteOptions::default()))
         .ok_or_else(|| "tag writer crashed".to_string())?
         .map_err(|x| x.to_string())
+}
+
+/// Reads the front cover with mutagen, if python3 and mutagen are installed (system-wide or with pip --user,
+/// so not isolated mode; it runs from / so nothing in the current folder is imported). The path goes in as an argument
+/// (never into the script), the picture comes back on stdout, and a file mutagen hangs on is given up after 3 s.
+#[cfg(target_os = "linux")]
+fn mutagen_cover(path: &Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    use std::sync::OnceLock;
+    const SCRIPT: &str = r#"
+import sys, base64
+try:
+    import mutagen
+    from mutagen.flac import Picture
+except Exception:
+    sys.exit(3)
+f = mutagen.File(sys.argv[1])
+if f is None:
+    sys.exit(1)
+pics = []
+for p in getattr(f, "pictures", None) or []:
+    pics.append((p.type, p.data))
+t = f.tags
+if t is not None:
+    if hasattr(t, "getall"):
+        for p in t.getall("APIC"):
+            pics.append((p.type, p.data))
+    try:
+        for c in t.get("covr", []) or []:
+            pics.append((3, bytes(c)))
+    except Exception:
+        pass
+    try:
+        for b in t.get("metadata_block_picture", []) or []:
+            p = Picture(base64.b64decode(b))
+            pics.append((p.type, p.data))
+    except Exception:
+        pass
+if not pics:
+    sys.exit(1)
+pics.sort(key=lambda p: p[0] != 3)
+sys.stdout.buffer.write(pics[0][1])
+"#;
+    static HAVE: OnceLock<bool> = OnceLock::new();
+    let have = *HAVE.get_or_init(|| {
+        Command::new("python3").args(["-c", "import mutagen"]).current_dir("/").stdout(Stdio::null()).stderr(Stdio::null()).status().map_or(false, |s| s.success())
+    });
+    if !have {
+        return None;
+    }
+    let mut child = Command::new("python3").args(["-c", SCRIPT]).arg(path).current_dir("/").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let mut out = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut buf = vec![];
+        let _ = out.read_to_end(&mut buf);
+        buf
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    loop {
+        match child.try_wait() {
+            Ok(Some(st)) => {
+                let buf = reader.join().ok()?;
+                return (st.success() && !buf.is_empty()).then_some(buf);
+            }
+            Ok(None) if std::time::Instant::now() < deadline => std::thread::sleep(std::time::Duration::from_millis(10)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
 }

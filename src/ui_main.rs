@@ -573,10 +573,16 @@ impl App {
             let is_midi = self.mode == Mode::Local && self.score.is_some();
             let viz_here = self.cfg.viz_enabled && self.cfg.viz_now && self.mode == Mode::Local && !is_midi;
             let compact = is_midi || viz_here;
+            let cover = if is_midi { 84.0 } else if viz_here { 112.0 } else { (ui.available_height() - 24.0).clamp(140.0, 340.0) };
             ui.horizontal(|ui| {
-                let size = if is_midi { 84.0 } else if viz_here { 118.0 } else { (ui.available_height() - 24.0).clamp(140.0, 340.0) };
-                self.draw_cover(ui, size, 24.0);
+                self.draw_cover(ui, cover, 24.0);
+                ui.add_space(6.0);
+                // compact header: the title block sits in the middle of the cover's height, not at its top
+                let text_h = if compact { 64.0 } else { 0.0 };
                 ui.vertical(|ui| {
+                    if compact {
+                        ui.add_space(((cover - text_h) / 2.0).max(0.0));
+                    }
                     ui.label(RichText::new(&d.title).size(if compact { 28.0 } else { 36.0 }).strong().color(s.on_surface));
                     let rows: Vec<(&str, String)> = match &track {
                         Some(t) => {
@@ -617,7 +623,26 @@ impl App {
                         }
                     }
                 });
+                if viz_here {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if w::pill_button(ui, &self.icons, &s, Some(Ic::Close), "Hide", false).clicked() {
+                            self.cfg.viz_now = false;
+                            self.cfg.save();
+                        }
+                        let cur = crate::ui_viz::STYLES[(self.cfg.viz_style as usize).min(crate::ui_viz::STYLES.len() - 1)];
+                        egui::ComboBox::from_id_salt("now_viz_style").selected_text(cur).width(150.0).show_ui(ui, |ui| {
+                            for (i, name) in crate::ui_viz::STYLES.iter().enumerate() {
+                                if ui.selectable_label(self.cfg.viz_style as usize == i, *name).clicked() {
+                                    self.cfg.viz_style = i as u8;
+                                    self.cfg.save();
+                                }
+                            }
+                        });
+                        ui.label(RichText::new("Style").size(13.0).color(s.on_surface_var));
+                    });
+                }
             });
+            ui.add_space(14.0);
             if is_midi {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("Fall time").size(13.0).color(s.on_surface_var));
@@ -629,18 +654,6 @@ impl App {
                 let size = ui.available_size();
                 self.piano_roll(ui, size);
             } else if viz_here {
-                ui.horizontal_wrapped(|ui| {
-                    for (i, name) in crate::ui_viz::STYLES.iter().enumerate() {
-                        if w::pill_button(ui, &self.icons, &s, None, name, self.cfg.viz_style as usize == i).clicked() {
-                            self.cfg.viz_style = i as u8;
-                            self.cfg.save();
-                        }
-                    }
-                    if w::pill_button(ui, &self.icons, &s, Some(Ic::Close), "Hide", false).clicked() {
-                        self.cfg.viz_now = false;
-                        self.cfg.save();
-                    }
-                });
                 let size = ui.available_size();
                 let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
                 ui.painter().rect_filled(rect, cr(24.0), Color32::from_black_alpha(70));
@@ -927,42 +940,54 @@ impl App {
                 ui.add_space(8.0);
 
                 // --- EthanMG250
-                Frame::new()
-                    .fill(s.ink(16))
-                    .corner_radius(s.cr(26.0))
-                    .stroke(Stroke::new(1.0_f32, s.ink(28)))
-                    .inner_margin(Margin::same(18))
-                    .show(ui, |ui| {
-                        ui.set_min_width(ui.available_width());
-                        ui.horizontal(|ui| {
-                            match &self.ethan {
-                                Some(t) => {
-                                    let r = ui.add(egui::Image::new(egui::load::SizedTexture::new(t.id(), vec2(96.0, 96.0))).corner_radius(cr(48.0)));
-                                    ui.painter().circle_stroke(r.rect.center(), 47.0, Stroke::new(2.0_f32, s.primary));
-                                }
-                                None => {
-                                    let (rect, _) = ui.allocate_exact_size(vec2(96.0, 96.0), Sense::hover());
-                                    ui.painter().circle_filled(rect.center(), 48.0, s.container);
-                                }
-                            }
-                            ui.vertical(|ui| {
-                                ui.label(RichText::new("EthanMG250").size(24.0).strong().color(s.on_surface));
-                                ui.label(RichText::new("Ideas, testing & bug reports").size(14.0).color(s.primary));
-                                ui.add_space(4.0);
-                                ui.label(RichText::new("“js a test for Claude.”").italics().size(15.0).color(s.on_surface_var));
-                                ui.add_space(6.0);
-                                if w::pill_button(ui, &self.icons, &s, Some(Ic::Link), "YouTube.com/@ethanmg250", true).clicked() {
-                                    acts.push(Act::OpenUrl("https://www.youtube.com/@ethanmg250".to_string()));
-                                }
-                            });
-                        });
-                    });
+                let (ethan, rayla) = (self.ethan.clone(), self.rayla.clone());
+                self.credit_card(ui, ethan.as_ref(), "EthanMG250", "Ideas, testing & bug reports", "js a test for Claude.", Some(("YouTube.com/@ethanmg250", "https://www.youtube.com/@ethanmg250")), acts);
+                ui.add_space(8.0);
+                // --- Rayla
+                self.credit_card(ui, rayla.as_ref(), "Rayla", "Linux port, ANCLE & ANLE playback, testing", "Meep", Some(("github.com/trail-b1az3r", "https://github.com/trail-b1az3r")), acts);
 
                 ui.add_space(14.0);
                 ui.label(RichText::new(format!("{brand} {}", crate::VERSION_LABEL)).color(s.on_surface_var));
                 ui.label(RichText::new("Built with egui, egui_glass, Symphonia, rodio, lofty, midly, rspotify.").size(12.5).color(s.on_surface_var));
             });
         });
+    }
+
+    /// One person on the Credits page: round avatar, name, role, quote and an optional link.
+    fn credit_card(&self, ui: &mut Ui, avatar: Option<&egui::TextureHandle>, name: &str, role: &str, quote: &str, link: Option<(&str, &str)>, acts: &mut Vec<Act>) {
+        let s = self.scheme;
+        Frame::new()
+            .fill(s.ink(16))
+            .corner_radius(s.cr(26.0))
+            .stroke(Stroke::new(1.0_f32, s.ink(28)))
+            .inner_margin(Margin::same(18))
+            .show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    match avatar {
+                        Some(t) => {
+                            let r = ui.add(egui::Image::new(egui::load::SizedTexture::new(t.id(), vec2(96.0, 96.0))).corner_radius(cr(48.0)));
+                            ui.painter().circle_stroke(r.rect.center(), 47.0, Stroke::new(2.0_f32, s.primary));
+                        }
+                        None => {
+                            let (rect, _) = ui.allocate_exact_size(vec2(96.0, 96.0), Sense::hover());
+                            ui.painter().circle_filled(rect.center(), 48.0, s.container);
+                        }
+                    }
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(name).size(24.0).strong().color(s.on_surface));
+                        ui.label(RichText::new(role).size(14.0).color(s.primary));
+                        ui.add_space(4.0);
+                        ui.label(RichText::new(format!("“{quote}”")).italics().size(15.0).color(s.on_surface_var));
+                        if let Some((label, url)) = link {
+                            ui.add_space(6.0);
+                            if w::pill_button(ui, &self.icons, &s, Some(Ic::Link), label, true).clicked() {
+                                acts.push(Act::OpenUrl(url.to_string()));
+                            }
+                        }
+                    });
+                });
+            });
     }
 
     // ------------------------------------------------------------ overlays
